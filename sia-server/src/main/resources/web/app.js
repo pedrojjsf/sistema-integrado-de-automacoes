@@ -3,6 +3,7 @@
   "use strict";
 
   const TOKEN_KEY = "sia.token";
+  const CHAVE_VISTO = "sia.historico.visto";
   const TERMINAL = new Set(["SUCCESS", "FAILURE", "SKIPPED", "CANCELLED"]);
 
   /**
@@ -374,15 +375,37 @@
     }, ...conteudo);
   }
 
-  /** Contador de falhas recentes no menu: o operador vê sem abrir a tela. */
+  /**
+   * Selo = falhas NOVAS desde a última visita ao Histórico (como notificação não lida).
+   * Contar "falhas entre as últimas N execuções" fazia o número nunca sumir, porque nada
+   * apaga uma falha do histórico — ela só sairia dali depois de N execuções novas.
+   */
   function atualizarBadgeDeFalhas(runs) {
-    const falhas = (runs || []).filter((run) => run.status === "FAILURE").length;
-    state.recentFailures = falhas;
+    const desde = ultimaVisitaAoHistorico();
+    const novas = (runs || []).filter(
+      (run) => run.status === "FAILURE" && run.startedAt && new Date(run.startedAt).getTime() > desde);
+    state.recentFailures = novas.length;
     const badge = $("#history-badge");
     if (!badge) return;
-    badge.textContent = String(falhas);
-    badge.hidden = falhas === 0;
-    badge.title = `${falhas} falha(s) nas últimas execuções`;
+    const limitado = novas.length >= 30 && (runs || []).length >= 30;
+    badge.textContent = limitado ? "30+" : String(novas.length);
+    badge.hidden = novas.length === 0;
+    badge.title =
+      novas.length === 0
+        ? "nenhuma falha nova desde a última visita"
+        : `${novas.length} falha(s) nova(s) desde a última visita ao Histórico`;
+  }
+
+  /** Marca o Histórico como visto agora: é o que faz o selo sumir. */
+  function marcarHistoricoVisto() {
+    localStorage.setItem(CHAVE_VISTO, new Date().toISOString());
+  }
+
+  /** Timestamp da última visita; sem registro, olha as últimas 24h para não inflar o selo. */
+  function ultimaVisitaAoHistorico() {
+    const bruto = localStorage.getItem(CHAVE_VISTO);
+    const quando = bruto ? Date.parse(bruto) : NaN;
+    return Number.isFinite(quando) ? quando : Date.now() - 24 * 3600e3;
   }
 
   function skeleton(rows) {
@@ -609,6 +632,8 @@
     try {
       const runs = /** @type {Run[]} */ (await api("/api/runs?limit=80"));
       state.historicoRuns = runs || [];
+      marcarHistoricoVisto();
+      atualizarBadgeDeFalhas(state.historicoRuns);
       desenharHistorico();
     } catch (error) {
       content.replaceChildren(emptyState("Falha ao carregar", error.message));
