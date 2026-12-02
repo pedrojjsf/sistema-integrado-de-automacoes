@@ -127,6 +127,28 @@ class SchedulerServiceTest {
   }
 
   @Test
+  void cronsGeradosPelaTelaDeAgendasDisparamNoHorarioCerto() {
+    // A tela gera "0 MM HH * * ?" (todo dia) e "0 MM HH ? * DIA" (toda semana) a partir do horario
+    SchedulerService brasilia =
+        new SchedulerService(
+            repository,
+            (schedule, fireTime) -> launches.add(schedule),
+            events,
+            Clock.systemUTC(),
+            java.time.ZoneId.of("America/Sao_Paulo"));
+    // quarta 02/12/2026 13:12 UTC = 10:12 em Brasilia
+    Instant agora = Instant.parse("2026-12-02T13:12:00Z");
+
+    // todo dia as 10:10 -> ja passou hoje, entao amanha 10:10 Brasilia (13:10 UTC)
+    assertThat(brasilia.nextAfter(new Trigger.Cron("0 10 10 * * ?"), agora, agora))
+        .isEqualTo(Instant.parse("2026-12-03T13:10:00Z"));
+    // toda segunda as 08:00 -> segunda 07/12/2026 08:00 Brasilia (11:00 UTC)
+    assertThat(brasilia.nextAfter(new Trigger.Cron("0 0 8 ? * MON"), agora, agora))
+        .isEqualTo(Instant.parse("2026-12-07T11:00:00Z"));
+    brasilia.close();
+  }
+
+  @Test
   void zonaExplicitaNoTriggerSobrepoeOFusoPadrao() {
     Instant next =
         scheduler.nextAfter(

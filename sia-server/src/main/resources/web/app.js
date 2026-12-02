@@ -589,10 +589,40 @@
 
   /* ---------------- agendas ---------------- */
 
+  /** [sigla Quartz, nome, artigo] — "toda segunda", "todo sábado". */
+  const DIAS_SEMANA = [["MON", "segunda", "toda"], ["TUE", "terça", "toda"], ["WED", "quarta", "toda"],
+    ["THU", "quinta", "toda"], ["FRI", "sexta", "toda"], ["SAT", "sábado", "todo"], ["SUN", "domingo", "todo"]];
+
+  /** Cron Quartz (6 campos, segundos primeiro) para "todo dia"/"toda semana" no horário HH:MM. */
+  function cronDoHorario(horario, diaSemana) {
+    const [hh, mm] = String(horario || "03:00").split(":").map((n) => Number(n) || 0);
+    return diaSemana ? `0 ${mm} ${hh} ? * ${diaSemana}` : `0 ${mm} ${hh} * * ?`;
+  }
+
+  /** Texto em português para o gatilho; cron fora dos formatos conhecidos aparece cru. */
   function describeTrigger(trigger) {
     if (!trigger) return "—";
-    if (trigger.expression) return `cron ${trigger.expression}`;
-    if (trigger.every) return `a cada ${trigger.every}`;
+    if (trigger.expression) {
+      const p = String(trigger.expression).trim().split(/\s+/);
+      const hora = (h, m) => `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+      const numero = (v) => /^\d+$/.test(v);
+      if (p.length === 6 && p[0] === "0" && numero(p[1]) && numero(p[2]) && p[3] === "*" && p[4] === "*" && p[5] === "?") {
+        return `todo dia às ${hora(p[2], p[1])}`;
+      }
+      const dia = DIAS_SEMANA.find(([sigla]) => sigla === String(p[5]).toUpperCase());
+      if (p.length === 6 && p[0] === "0" && numero(p[1]) && numero(p[2]) && p[3] === "?" && p[4] === "*" && dia) {
+        return `${dia[2]} ${dia[1]} às ${hora(p[2], p[1])}`;
+      }
+      if (trigger.expression === "0 0 * * * ?") return "a cada hora";
+      return `cron ${trigger.expression}`;
+    }
+    if (trigger.every) {
+      const segundos = Number(trigger.every);
+      if (Number.isFinite(segundos)) {
+        return segundos % 60 === 0 ? `a cada ${segundos / 60} min` : `a cada ${segundos} s`;
+      }
+      return `a cada ${trigger.every}`;
+    }
     if (trigger.type && typeof trigger.type === "string") return trigger.type.toLowerCase();
     return JSON.stringify(trigger);
   }
@@ -613,11 +643,19 @@
               automations.map((a) => h("option", { value: a.id }, a.name || a.id)))),
           h("label", { class: "field" }, h("span", { class: "field-label" }, "Frequência"),
             h("select", { name: "frequency", onchange: syncFrequency },
-              h("option", { value: "daily" }, "todo dia às 03:00"),
+              h("option", { value: "daily" }, "todo dia no horário"),
+              h("option", { value: "weekly" }, "toda semana no dia e horário"),
               h("option", { value: "hourly" }, "a cada hora"),
-              h("option", { value: "interval" }, "a cada X minutos"))),
+              h("option", { value: "interval" }, "a cada X minutos"),
+              h("option", { value: "custom" }, "expressão cron (avançado)"))),
+          h("label", { class: "field", id: "time-field" },
+            h("span", { class: "field-label" }, "Horário"),
+            h("input", { name: "time", type: "time", value: "03:00", required: true })),
+          h("label", { class: "field", id: "weekday-field", hidden: true },
+            h("span", { class: "field-label" }, "Dia da semana"),
+            h("select", { name: "weekday" }, DIAS_SEMANA.map(([sigla, nome]) => h("option", { value: sigla }, nome)))),
           h("label", { class: "field", id: "cron-field", hidden: true },
-            h("span", { class: "field-label" }, "Expressão cron (opcional)"),
+            h("span", { class: "field-label" }, "Expressão cron (Quartz, 6 campos)"),
             h("input", { name: "cron", type: "text", placeholder: "0 0 3 * * ?" })),
           h("label", { class: "field", id: "minutes-field", hidden: true },
             h("span", { class: "field-label" }, "Intervalo em minutos"),
@@ -652,7 +690,11 @@
 
   function syncFrequency(event) {
     const value = event.target.value;
-    $("#cron-field").hidden = value !== "daily";
+    const comHorario = value === "daily" || value === "weekly";
+    $("#time-field").hidden = !comHorario;
+    $("#time-field input").required = comHorario;
+    $("#weekday-field").hidden = value !== "weekly";
+    $("#cron-field").hidden = value !== "custom";
     $("#minutes-field").hidden = value !== "interval";
   }
 
@@ -670,8 +712,13 @@
       trigger = { type: "interval", every: minutes * 60 };
     } else if (frequency === "hourly") {
       trigger = { type: "cron", expression: "0 0 * * * ?" };
+    } else if (frequency === "custom") {
+      const expression = String(data.get("cron") || "").trim();
+      if (!expression) return toast("Informe a expressão cron.", "error");
+      trigger = { type: "cron", expression };
     } else {
-      trigger = { type: "cron", expression: String(data.get("cron") || "").trim() || "0 0 3 * * ?" };
+      const weekday = frequency === "weekly" ? String(data.get("weekday") || "MON") : null;
+      trigger = { type: "cron", expression: cronDoHorario(String(data.get("time") || "03:00"), weekday) };
     }
     try {
       await postSchedule({ automation: String(automation), trigger, params: {} });
