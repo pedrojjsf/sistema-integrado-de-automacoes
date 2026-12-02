@@ -5,6 +5,20 @@
     </encoder>
   </appender>
 
+  <!--
+    O console do Windows congela quem escreve nele quando o usuario clica na janela (modo de
+    selecao / Edicao Rapida). Com o ConsoleAppender sincrono, a execucao da automacao travava no
+    log ate estourar o timeout. Aqui o console e escrito por uma fila assincrona que nunca
+    bloqueia: se a janela estiver congelada e a fila encher, linhas de console sao descartadas,
+    mas a automacao segue e o arquivo logs/sia.log continua recebendo tudo.
+  -->
+  <appender name="CONSOLE_ASYNC" class="ch.qos.logback.classic.AsyncAppender">
+    <queueSize>2048</queueSize>
+    <discardingThreshold>0</discardingThreshold>
+    <neverBlock>true</neverBlock>
+    <appender-ref ref="CONSOLE"/>
+  </appender>
+
   <!-- usado quando o daemon sobe em segundo plano (javaw nao tem console) -->
   <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
     <file>logs/sia.log</file>
@@ -22,7 +36,7 @@
   <logger name="io.javalin" level="INFO"/>
 
   <root level="INFO">
-    <appender-ref ref="CONSOLE"/>
+    <appender-ref ref="CONSOLE_ASYNC"/>
     <appender-ref ref="FILE"/>
   </root>
 </configuration>
