@@ -133,8 +133,12 @@ public final class SiaCore implements AutoCloseable {
         new IdempotencyRepository(database, writer, Clock.systemUTC());
     ExecutionEngine engine =
         new ExecutionEngine(
-            repository, Clock.systemUTC(), 4, Duration.ofSeconds(30),
-            config.execution().timeout(), runEvents);
+            repository,
+            Clock.systemUTC(),
+            4,
+            Duration.ofSeconds(30),
+            config.execution().timeout(),
+            runEvents);
 
     Map<String, ProcessAllowlist.Spec> specs = new LinkedHashMap<>();
     config

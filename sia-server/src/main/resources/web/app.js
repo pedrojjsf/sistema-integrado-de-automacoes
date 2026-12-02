@@ -26,7 +26,10 @@
    *   view: string,
    *   health: Health | null,
    *   timer: number,
-   *   panel: null | { plugin: Plugin, frame: HTMLIFrameElement, automation: Automation | null }
+   *   panel: null | { plugin: Plugin, frame: HTMLIFrameElement, automation: Automation | null },
+   *   historicoRuns: Run[],
+   *   historicoFiltro: { busca: string, status: string, periodo: string },
+   *   recentFailures: number
    * }}
    */
   const state = {
@@ -35,8 +38,12 @@
     health: null,
     timer: 0,
     panel: null,
+    historicoRuns: [],
+    historicoFiltro: { busca: "", status: "TODOS", periodo: "TODOS" },
+    recentFailures: 0,
   };
   let authMode = null;
+  let autoRefresh = 0;
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -184,7 +191,7 @@
       const label = $("#conn-label");
       if (label) label.textContent = "acesso local";
     }
-    navigate(location.hash.replace("#/", "") || "painel");
+    aplicarHash();
   }
 
   $("#login-form").addEventListener("submit", async (event) => {
@@ -220,10 +227,25 @@
     plugins: { label: "Plugins", title: "Plugins instalados", subtitle: "Habilitar, desabilitar e remover", render: renderPlugins },
   };
 
-  function navigate(view) {
+  /**
+   * Navega e mantém o estado na URL: filtros do histórico e do painel ficam no hash,
+   * então voltar/avançar do navegador e um link colado no chat funcionam.
+   * @param {string} view
+   * @param {Record<string, string>} [params]
+   */
+  function navigate(view, params) {
     if (!VIEWS[view]) view = "painel";
     state.view = view;
-    location.hash = `#/${view}`;
+    const query = params && Object.keys(params).length ? "?" + new URLSearchParams(params).toString() : "";
+    const hash = `#/${view}${query}`;
+    if (location.hash !== hash) location.hash = hash;
+    if (view === "historico" && params) {
+      state.historicoFiltro = {
+        busca: params.busca || "",
+        status: params.status || "TODOS",
+        periodo: params.periodo || "TODOS",
+      };
+    }
     const config = VIEWS[view];
     $("#view-eyebrow").textContent = config.label;
     $("#view-title").textContent = config.title;
@@ -231,10 +253,38 @@
     $$(".nav a").forEach((link) => link.classList.toggle("active", link.dataset.view === view));
     loadConnection();
     config.render();
+    agendarAtualizacao(view);
+  }
+
+  /** Enquanto o painel está aberto, recarrega os números a cada 15s (pausa se a aba está oculta). */
+  function agendarAtualizacao(view) {
+    clearTimeout(autoRefresh);
+    if (view !== "painel") return;
+    autoRefresh = setTimeout(() => {
+      if (state.view === "painel" && !state.panel && $("#drawer").hidden && !document.hidden) {
+        renderPainel().then(() => agendarAtualizacao("painel"));
+      }
+    }, 15000);
+  }
+
+  /** Lê view + parametros do hash. */
+  function aplicarHash() {
+    const cru = location.hash.replace(/^#\/?/, "");
+    if (!cru) return navigate("painel");
+    const [view, query] = cru.split("?");
+    const params = Object.fromEntries(new URLSearchParams(query || ""));
+    if (view === "historico" && Object.keys(params).length) {
+      state.historicoFiltro = {
+        busca: params.busca || "",
+        status: params.status || "TODOS",
+        periodo: params.periodo || "TODOS",
+      };
+    }
+    navigate(view);
   }
 
   window.addEventListener("hashchange", () => {
-    if (!$("#app").hidden) navigate(location.hash.replace("#/", ""));
+    if (!$("#app").hidden) aplicarHash();
   });
 
   $("#refresh").addEventListener("click", () => navigate(state.view));
@@ -243,10 +293,13 @@
     const dot = $("#conn-dot");
     const label = $("#conn-label");
     try {
-      state.health = await api("/api/health");
+      const [health, recentes] = /** @type {[Health, Run[]]} */ (
+        await Promise.all([api("/api/health"), api("/api/runs?limit=30")])
+      );
+      state.health = health;
       dot.className = "status-dot on";
-      const health = state.health;
       label.textContent = health ? `Conectado · v${health.version}` : "conectado";
+      atualizarBadgeDeFalhas(recentes || []);
     } catch {
       dot.className = "status-dot off";
       label.textContent = "sem conexão";
@@ -259,27 +312,38 @@
     const content = $("#content");
     content.replaceChildren(skeleton(3));
     try {
-      const [health, runs, plugins] = /** @type {[Health, Run[], Plugin[]]} */ (
-        await Promise.all([api("/api/health"), api("/api/runs?limit=6"), api("/api/plugins")])
+      const [health, runs, plugins, recentes] = /** @type {[Health, Run[], Plugin[], Run[]]} */ (
+        await Promise.all([
+          api("/api/health"),
+          api("/api/runs?limit=6"),
+          api("/api/plugins"),
+          api("/api/runs?limit=30"),
+        ])
       );
 
       const enabled = (plugins || []).filter((plugin) => plugin.state === "ENABLED").length;
       const total = (plugins || []).length;
       const failures = (runs || []).filter((run) => run.status !== "SUCCESS" && run.status !== "RUNNING");
       const operacoes = (plugins || []).reduce((sum, plugin) => sum + (plugin.automations || []).length, 0);
+      atualizarBadgeDeFalhas(recentes || []);
 
       content.replaceChildren(
         h("section", { class: "stats-band" },
           statCell("Em andamento", health.running ?? 0, "execuções agora"),
           statCell("Plugins ativos", `${enabled}/${total}`, "habilitados"),
           statCell("Operações", operacoes, "no catálogo"),
-          statCell("Falhas recentes", failures.length, "últimas 6 execuções")),
+          statCell("Falhas recentes", failures.length, "últimas 6 execuções", () => {
+            state.historicoFiltro = { busca: "", status: "FAILURE", periodo: "TODOS" };
+            navigate("historico");
+          })),
         h("section", { class: "card" },
           h("div", { class: "card-head" },
             h("div", {},
               h("h3", { class: "title" }, "Últimas execuções"),
               h("p", { class: "muted small", style: "margin-top: 2px" }, "Clique em detalhes para ver o resultado e o log")),
-            h("button", { class: "btn btn-sm", type: "button", onclick: () => navigate("automacoes") }, "Executar")),
+            h("div", { class: "row", style: "gap: 10px" },
+              h("span", { class: "live" }, h("span", { class: "dot" }), "ao vivo"),
+              h("button", { class: "btn btn-sm", type: "button", onclick: () => navigate("automacoes") }, "Executar"))),
           (runs || []).length === 0
             ? emptyState("Nenhuma execução ainda", "Abra Automações e execute um plugin.")
             : runsTable(runs || [])),
@@ -295,11 +359,30 @@
     }
   }
 
-  function statCell(label, value, hint) {
-    return h("div", { class: "stat-cell" },
+  function statCell(label, value, hint, onClick) {
+    const conteudo = [
       h("span", { class: "stat-label" }, label),
       h("span", { class: "stat-value" }, String(value)),
-      h("span", { class: "stat-hint" }, hint));
+      h("span", { class: "stat-hint" }, hint),
+    ];
+    if (!onClick) return h("div", { class: "stat-cell" }, ...conteudo);
+    return h("button", {
+      class: "stat-cell stat-link",
+      type: "button",
+      title: `Ver ${label.toLowerCase()}`,
+      onclick: onClick,
+    }, ...conteudo);
+  }
+
+  /** Contador de falhas recentes no menu: o operador vê sem abrir a tela. */
+  function atualizarBadgeDeFalhas(runs) {
+    const falhas = (runs || []).filter((run) => run.status === "FAILURE").length;
+    state.recentFailures = falhas;
+    const badge = $("#history-badge");
+    if (!badge) return;
+    badge.textContent = String(falhas);
+    badge.hidden = falhas === 0;
+    badge.title = `${falhas} falha(s) nas últimas execuções`;
   }
 
   function skeleton(rows) {
@@ -522,24 +605,90 @@
 
   async function renderHistorico() {
     const content = $("#content");
-    content.replaceChildren(h("div", { class: "empty" }, "Carregando execuções…"));
+    content.replaceChildren(skeleton(3));
     try {
-      const runs = await api("/api/runs?limit=40");
-      if (!runs.length) {
-        content.replaceChildren(h("div", { class: "empty" }, "Nenhuma execução registrada."));
-        return;
-      }
-      content.replaceChildren(
-        h("div", { class: "card" },
-          h("div", { class: "card-head" },
-            h("div", {}, h("h3", { class: "title" }, "Últimas 40 execuções"),
-              h("p", { class: "muted small", style: "margin-top: 2px" }, "Da mais recente para a mais antiga")),
-            null),
-          runsTable(runs)),
-      );
+      const runs = /** @type {Run[]} */ (await api("/api/runs?limit=80"));
+      state.historicoRuns = runs || [];
+      desenharHistorico();
     } catch (error) {
-      content.replaceChildren(h("div", { class: "empty" }, "Falha ao carregar: " + error.message));
+      content.replaceChildren(emptyState("Falha ao carregar", error.message));
     }
+  }
+
+  /** Aplica busca/filtros sobre as execuções já carregadas (sem bater na API a cada tecla). */
+  function filtrarRuns(runs, filtro) {
+    const texto = (filtro.busca || "").trim().toLowerCase();
+    const agora = Date.now();
+    const janela = { HOJE: 24 * 3600e3, "7D": 7 * 24 * 3600e3, "30D": 30 * 24 * 3600e3 }[filtro.periodo];
+    return runs.filter((run) => {
+      if (filtro.status !== "TODOS" && run.status !== filtro.status) return false;
+      if (janela && run.startedAt && agora - new Date(run.startedAt).getTime() > janela) return false;
+      if (!texto) return true;
+      const alvo = `${run.automation || ""} ${run.plugin || ""} ${run.actor || ""} ${run.id || ""}`.toLowerCase();
+      return alvo.includes(texto);
+    });
+  }
+
+  function desenharHistorico() {
+    const content = $("#content");
+    const filtro = state.historicoFiltro;
+    const todos = state.historicoRuns;
+    const visiveis = filtrarRuns(todos, filtro);
+
+    /** @type {Record<string, string>} */
+    const params = {};
+    if (filtro.busca) params.busca = filtro.busca;
+    if (filtro.status !== "TODOS") params.status = filtro.status;
+    if (filtro.periodo !== "TODOS") params.periodo = filtro.periodo;
+    const hash = `#/historico${Object.keys(params).length ? "?" + new URLSearchParams(params).toString() : ""}`;
+    if (location.hash !== hash) history.replaceState(null, "", hash);
+
+    const busca = h("input", {
+      type: "text",
+      placeholder: "buscar por automação, plugin, ator ou id…",
+      "aria-label": "Buscar execuções",
+      autocomplete: "off",
+      value: filtro.busca,
+      oninput: (event) => {
+        filtro.busca = event.target.value;
+        desenharHistorico();
+        const input = $("#content .toolbar input");
+        if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+      },
+    });
+
+    const status = h("select", {
+      "aria-label": "Filtrar por status",
+      onchange: (event) => { filtro.status = event.target.value; desenharHistorico(); },
+    }, ["TODOS", "SUCCESS", "FAILURE", "RUNNING", "CANCELLED", "SKIPPED"].map((valor) =>
+      h("option", { value: valor, selected: filtro.status === valor }, valor === "TODOS" ? "todos os status" : valor)));
+
+    const periodo = h("select", {
+      "aria-label": "Filtrar por período",
+      onchange: (event) => { filtro.periodo = event.target.value; desenharHistorico(); },
+    }, [["TODOS", "qualquer data"], ["HOJE", "últimas 24h"], ["7D", "últimos 7 dias"], ["30D", "últimos 30 dias"]]
+        .map(([valor, rotulo]) => h("option", { value: valor, selected: filtro.periodo === valor }, rotulo)));
+
+    const temFiltro = filtro.busca || filtro.status !== "TODOS" || filtro.periodo !== "TODOS";
+
+    content.replaceChildren(
+      h("div", { class: "card", style: "padding: 0; overflow: hidden" },
+        h("div", { class: "toolbar" },
+          h("div", { class: "search" }, busca),
+          status,
+          periodo,
+          temFiltro ? h("button", {
+            class: "link-btn limpar",
+            type: "button",
+            onclick: () => { state.historicoFiltro = { busca: "", status: "TODOS", periodo: "TODOS" }; desenharHistorico(); },
+          }, "limpar") : null,
+          h("span", { class: "contador" }, `${visiveis.length} de ${todos.length}`)),
+        visiveis.length === 0
+          ? h("div", { style: "padding: 16px" }, emptyState(
+              temFiltro ? "Nenhuma execução com esse filtro" : "Nenhuma execução registrada",
+              temFiltro ? "Ajuste a busca ou o período." : "Execute um plugin em Automações."))
+          : runsTable(visiveis)),
+    );
   }
 
   async function openRun(runId) {
@@ -561,11 +710,29 @@
           dt("Saídas"), dd(run.outputs && run.outputs.length ? run.outputs.join(", ") : "nenhuma")),
         h("div", {}, h("p", { class: "field-label", style: "margin-bottom:8px" }, "Log"),
           h("div", { class: "log" }, (logs || []).join("\n"))));
-      const foot = h("div", { class: "row", style: "justify-content:flex-end;width:100%" },
-        run.status === "RUNNING"
-          ? h("button", { class: "btn btn-danger", type: "button", onclick: () => cancelRun(runId) }, "Cancelar execução")
-          : null,
-        h("button", { class: "btn", type: "button", "data-close": "drawer" }, "Fechar"));
+      const foot = h("div", { class: "row", style: "justify-content:space-between;width:100%" },
+        h("div", { class: "row", style: "gap: 8px" },
+          h("button", {
+            class: "btn btn-sm",
+            type: "button",
+            title: "Abre o painel do plugin nesta automação",
+            onclick: () => repetirExecucao(run),
+          }, "Executar de novo"),
+          h("button", {
+            class: "btn btn-sm btn-ghost",
+            type: "button",
+            onclick: () => copiar(String(run.id), "ID da execução"),
+          }, "Copiar ID"),
+          h("button", {
+            class: "btn btn-sm btn-ghost",
+            type: "button",
+            onclick: () => copiar((logs || []).join("\n"), "Log"),
+          }, "Copiar log")),
+        h("div", { class: "row", style: "gap: 8px" },
+          run.status === "RUNNING"
+            ? h("button", { class: "btn btn-danger btn-sm", type: "button", onclick: () => cancelRun(runId) }, "Cancelar execução")
+            : null,
+          h("button", { class: "btn btn-sm", type: "button", "data-close": "drawer" }, "Fechar")));
       openDrawer({ eyebrow: "Execução", title: run.automation, body, foot });
     } catch (error) {
       toast(error.message, "error");
@@ -582,6 +749,36 @@
       toast("Cancelamento solicitado.");
       closeDrawer();
       navigate(state.view);
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  /** Copia para a área de transferência e confirma no toast. */
+  async function copiar(texto, rotulo) {
+    try {
+      await navigator.clipboard.writeText(texto || "");
+      toast(`${rotulo} copiado.`);
+    } catch {
+      toast("O navegador não permitiu copiar. Selecione o texto manualmente.", "error");
+    }
+  }
+
+  /** Reabre o painel do plugin na mesma automação, para repetir sem digitar tudo de novo. */
+  async function repetirExecucao(run) {
+    try {
+      const [plugins, automations] = /** @type {[Plugin[], Automation[]]} */ (
+        await Promise.all([api("/api/plugins"), api("/api/automations")])
+      );
+      const plugin = (plugins || []).find((item) => (item.automations || []).includes(run.automation));
+      const automation = (automations || []).find((item) => item.id === run.automation);
+      if (!plugin || !automation) {
+        toast("Essa automação não está mais no catálogo.", "error");
+        return;
+      }
+      closeDrawer();
+      navigate("automacoes");
+      openPluginPanel(plugin, automation);
     } catch (error) {
       toast(error.message, "error");
     }
@@ -813,11 +1010,15 @@
     content.replaceChildren(skeleton(2));
     try {
       const plugins = /** @type {Plugin[]} */ (await api("/api/plugins"));
+      const cartaoDeInstalacao = cartaoInstalarPlugin();
       if (!plugins.length) {
-        content.replaceChildren(emptyState("Nenhum plugin instalado", "Use POST /api/plugins/install."));
+        content.replaceChildren(
+          emptyState("Nenhum plugin instalado", "Instale um JAR ou uma pasta de plugin para começar."),
+          cartaoDeInstalacao);
         return;
       }
       content.replaceChildren(
+        cartaoDeInstalacao,
         h("div", { class: "card-grid" },
           plugins.map((plugin) => {
             const total = (plugin.automations || []).length;
@@ -850,6 +1051,80 @@
     } catch (error) {
       content.replaceChildren(emptyState("Falha ao carregar", error.message));
     }
+  }
+
+  /** Instalação sem curl: valida o caminho e instala, com feedback no lugar. */
+  function cartaoInstalarPlugin() {
+    const campo = h("input", {
+      type: "text",
+      id: "install-path",
+      placeholder: "C:\\build\\meu-plugin-1.0.0.jar ou C:\\plugins\\meu-plugin",
+      "aria-label": "Caminho do plugin",
+      autocomplete: "off",
+      spellcheck: "false",
+    });
+    const feedback = h("p", { class: "feedback", "aria-live": "polite" });
+    const validar = h("button", { class: "btn btn-sm", type: "button" }, "Validar");
+    const instalar = h("button", { class: "btn btn-sm btn-primary", type: "button" }, "Instalar");
+
+    const definirFeedback = (texto, tipo) => {
+      feedback.textContent = texto || "";
+      feedback.className = "feedback" + (tipo ? " " + tipo : "");
+    };
+
+    /** @param {string} acao */
+    const executar = async (acao) => {
+      const caminho = campo.value.trim();
+      if (!caminho) {
+        definirFeedback("Informe o caminho do JAR ou da pasta do plugin.", "err");
+        campo.focus();
+        return;
+      }
+      const botao = acao === "install" ? instalar : validar;
+      botao.classList.add("ocupado");
+      botao.disabled = true;
+      definirFeedback(acao === "install" ? "Instalando…" : "Validando…");
+      try {
+        if (acao === "install") {
+          const plugin = await api("/api/plugins/install", { method: "POST", body: { path: caminho } });
+          toast(`Plugin ${plugin.name} instalado.`);
+          renderPlugins();
+          loadConnection();
+          return;
+        }
+        const resultado = await api("/api/plugins/validate", { method: "POST", body: { path: caminho } });
+        const detalhes = [
+          resultado.id ? `id ${resultado.id}` : null,
+          resultado.version ? `v${resultado.version}` : null,
+          resultado.kind ? resultado.kind : null,
+          Array.isArray(resultado.automations) ? `${resultado.automations.length} automação(ões)` : null,
+        ].filter(Boolean).join(" · ");
+        definirFeedback(`Plugin válido. ${detalhes}`, "ok");
+      } catch (error) {
+        definirFeedback(error.message, "err");
+      } finally {
+        botao.classList.remove("ocupado");
+        botao.disabled = false;
+      }
+    };
+
+    validar.addEventListener("click", () => executar("validate"));
+    instalar.addEventListener("click", () => executar("install"));
+    campo.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") { event.preventDefault(); executar("install"); }
+    });
+
+    return h("section", { class: "card", style: "margin-bottom: 16px" },
+      h("div", { class: "card-head" },
+        h("div", {},
+          h("h3", { class: "title" }, "Instalar plugin"),
+          h("p", { class: "muted small", style: "margin-top: 2px" }, "JAR ou pasta com plugin.yml. O SIA valida antes de carregar.")),
+        null),
+      h("div", { class: "field-inline" },
+        h("div", { class: "field" }, h("label", { class: "field-label", for: "install-path" }, "Caminho"), campo),
+        validar,
+        instalar),
+      feedback);
   }
 
   async function pluginAction(plugin, action) {
@@ -901,9 +1176,22 @@
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
-    if (!$("#panel").hidden) closePanel();
-    else if (!$("#drawer").hidden) closeDrawer();
+    if (event.key === "Escape") {
+      if (!$("#panel").hidden) closePanel();
+      else if (!$("#drawer").hidden) closeDrawer();
+      return;
+    }
+    // "/" foca a busca do histórico, como em ferramentas de operação
+    if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const alvo = /** @type {HTMLElement} */ (event.target);
+      const digitando = /^(input|textarea|select)$/i.test(alvo.tagName);
+      if (digitando) return;
+      const busca = $("#content .toolbar input");
+      if (busca) {
+        event.preventDefault();
+        /** @type {HTMLInputElement} */ (busca).focus();
+      }
+    }
   });
 
   /* ---------------- boot ---------------- */

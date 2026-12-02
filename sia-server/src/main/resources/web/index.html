@@ -49,6 +49,7 @@
           <a href="#/historico" data-view="historico">
             <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.6V8l2.4 1.6"/></svg>
             Histórico
+            <span class="nav-badge" id="history-badge" hidden></span>
           </a>
           <a href="#/agendas" data-view="agendas">
             <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.8" y="2.8" width="12.4" height="11.4" rx="2"/><path d="M1.8 6.4h12.4M5.4 1.4v2.6M10.6 1.4v2.6"/></svg>
@@ -119,7 +120,7 @@
       </aside>
     </div>
 
-    <div id="toast" class="toast" hidden></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
     <script src="/app.js?v=18"></script>
   </body>
