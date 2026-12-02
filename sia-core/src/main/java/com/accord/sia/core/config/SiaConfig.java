@@ -16,6 +16,7 @@ public record SiaConfig(
     Plugins plugins,
     Auth auth,
     Scheduler scheduler,
+    Execution execution,
     Map<String, ProcessSpec> processes) {
 
   /** Compatibilidade: sem a secao {@code scheduler}, o fuso padrao e o de Brasilia. */
@@ -25,7 +26,18 @@ public record SiaConfig(
       Plugins plugins,
       Auth auth,
       Map<String, ProcessSpec> processes) {
-    this(server, database, plugins, auth, null, processes);
+    this(server, database, plugins, auth, null, null, processes);
+  }
+
+  /** Compatibilidade: sem a secao {@code execution}, o limite padrao de 5 minutos. */
+  public SiaConfig(
+      Server server,
+      Database database,
+      Plugins plugins,
+      Auth auth,
+      Scheduler scheduler,
+      Map<String, ProcessSpec> processes) {
+    this(server, database, plugins, auth, scheduler, null, processes);
   }
 
   public record Server(String host, int port) {
@@ -83,6 +95,26 @@ public record SiaConfig(
     }
   }
 
+  /**
+   * Limite de tempo de cada execucao de automacao. Antes era fixo em 5 minutos no codigo, o que
+   * cortava automacoes legitimamente longas (consultas com varias etapas no navegador, lotes).
+   *
+   * @param timeoutMinutes minutos por execucao; padrao 5, minimo 1, maximo 1440 (24 h)
+   */
+  public record Execution(@JsonProperty("timeout-minutes") Integer timeoutMinutes) {
+
+    public Execution {
+      if (timeoutMinutes == null || timeoutMinutes <= 0) {
+        timeoutMinutes = 5;
+      }
+      timeoutMinutes = Math.min(timeoutMinutes, 24 * 60);
+    }
+
+    public java.time.Duration timeout() {
+      return java.time.Duration.ofMinutes(timeoutMinutes);
+    }
+  }
+
   /** Comando base de um executavel permitido, resolvido por nome logico. */
   public record ProcessSpec(
       List<String> command, @JsonProperty("timeout-minutes") Integer timeoutMinutes) {
@@ -99,10 +131,11 @@ public record SiaConfig(
     plugins = plugins == null ? new Plugins(null) : plugins;
     auth = auth == null ? new Auth(null, Map.of()) : auth;
     scheduler = scheduler == null ? new Scheduler(null) : scheduler;
+    execution = execution == null ? new Execution(null) : execution;
     processes = processes == null ? Map.of() : Map.copyOf(processes);
   }
 
   public static SiaConfig defaults() {
-    return new SiaConfig(null, null, null, null, null, Map.of());
+    return new SiaConfig(null, null, null, null, null, null, Map.of());
   }
 }

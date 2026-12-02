@@ -13,6 +13,11 @@ plugins:
 scheduler:
   zone: America/Sao_Paulo
 
+# Limite de tempo de cada execucao de automacao (minutos). Padrao 5.
+# Consultas com varias etapas no navegador (ex.: Simples + DEFIS, que pedem captcha) passam disso.
+execution:
+  timeout-minutes: 15
+
 auth:
   # none: sem login. So e aceito com bind em loopback (127.0.0.1/localhost).
   # A autenticacao de verdade acontece dentro de cada automacao (ex.: certificado digital).

@@ -75,4 +75,31 @@ class ConfigLoaderTest {
 
     assertThat(config.processes().get("bot").timeoutMinutes()).isEqualTo(10);
   }
+
+  @Test
+  void limiteDeExecucaoVemDaConfiguracaoComPadraoDeCincoMinutos() throws IOException {
+    SiaConfig semSecao = new ConfigLoader().parse("""
+        server:
+          port: 8080
+        """);
+    assertThat(semSecao.execution().timeout()).isEqualTo(java.time.Duration.ofMinutes(5));
+
+    SiaConfig com = new ConfigLoader().parse("""
+        execution:
+          timeout-minutes: 15
+        """);
+    assertThat(com.execution().timeout()).isEqualTo(java.time.Duration.ofMinutes(15));
+
+    SiaConfig invalido = new ConfigLoader().parse("""
+        execution:
+          timeout-minutes: 0
+        """);
+    assertThat(invalido.execution().timeoutMinutes()).isEqualTo(5);
+
+    SiaConfig exagerado = new ConfigLoader().parse("""
+        execution:
+          timeout-minutes: 99999
+        """);
+    assertThat(exagerado.execution().timeoutMinutes()).isEqualTo(24 * 60);
+  }
 }
