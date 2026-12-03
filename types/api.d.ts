@@ -41,7 +41,7 @@ export interface Plugin {
   description?: string | null;
   state: "DISCOVERED" | "VALIDATED" | "LOADED" | "INITIALIZED" | "ENABLED" | "DISABLED" | "UNLOADED" | "FAILED";
   automations: string[];
-  ui: { entry: string; width: number; height: number };
+  ui: { entry: string; width: number; height: number; fit: "area" | "content" };
 }
 
 export interface Run {

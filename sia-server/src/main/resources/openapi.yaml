@@ -108,7 +108,7 @@ components:
         ui:
           type: object
           description: interface própria do plugin (obrigatória no manifesto)
-          required: [entry, width, height]
+          required: [entry, width, height, fit]
           properties:
             entry:
               type: string
@@ -117,6 +117,10 @@ components:
               type: integer
             height:
               type: integer
+            fit:
+              type: string
+              enum: [area, content]
+              description: area preenche a tela e rola por dentro; content cresce e a página rola
     Run:
       type: object
       properties:
