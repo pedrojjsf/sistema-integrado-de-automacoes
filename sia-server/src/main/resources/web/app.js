@@ -333,7 +333,7 @@
     const params = Object.fromEntries(new URLSearchParams(query || ""));
     if (view.startsWith("plugin/")) {
       const id = decodeURIComponent(view.slice("plugin/".length));
-      if (id) return abrirPlugin(id, params.tab || "visao");
+      if (id) return abrirPlugin(id, params.tab || "visao", params.automation);
     }
     if (view === "historico" && Object.keys(params).length) {
       state.historicoFiltro = {
@@ -482,8 +482,7 @@
         const plugin = habilitados[0];
         const automation = automations.find((item) => (plugin.automations || []).includes(item.id));
         if (plugin && automation) {
-          await abrirPlugin(plugin.id);
-          openPluginPanel(plugin, automation);
+          await abrirPlugin(plugin.id, "painel", String(automation.id));
         } else navigate("automacoes");
       } catch (error) {
         toast(error.message, "error");
@@ -682,19 +681,25 @@
    * Abre a página do plugin (breadcrumb + cabeçalho + abas), como no protótipo.
    * A tela do plugin continua sendo a dele: "Executar operação" abre a moldura com o painel.
    */
-  async function abrirPlugin(id, aba) {
+  async function abrirPlugin(id, aba, automationId) {
     state.view = "plugin";
-    const sufixo = aba && aba !== "visao" ? `?tab=${aba}` : "";
-    const hash = `#/plugin/${encodeURIComponent(id)}${sufixo}`;
+    const params = new URLSearchParams();
+    if (aba && aba !== "visao") params.set("tab", aba);
+    if (aba === "painel" && automationId) params.set("automation", automationId);
+    const consulta = params.toString();
+    const hash = `#/plugin/${encodeURIComponent(id)}${consulta ? "?" + consulta : ""}`;
     if (location.hash !== hash) history.pushState(null, "", hash);
     const cabecalho = /** @type {HTMLElement | null} */ (document.querySelector(".page-header"));
     if (cabecalho) cabecalho.hidden = true;
     $$(".nav a").forEach((link) => link.classList.toggle("active", link.dataset.view === "automacoes"));
-    await renderPluginPage(id, aba || "visao");
+    if (aba !== "painel" && state.panel) {
+      state.panel = null;
+    }
+    await renderPluginPage(id, aba || "visao", automationId);
   }
 
   /** @param {string} pluginId @param {string} aba */
-  async function renderPluginPage(pluginId, aba) {
+  async function renderPluginPage(pluginId, aba, automationId) {
     const content = $("#content");
     content.replaceChildren(skeleton(4));
     try {
@@ -755,7 +760,7 @@
             class: "btn btn-primary",
             type: "button",
             disabled: plugin.state !== "ENABLED" || !minhasAutomacoes.length,
-            onclick: () => openPluginPanel(plugin, minhasAutomacoes[0] || null),
+            onclick: () => abrirPlugin(plugin.id, "painel", minhasAutomacoes[0] ? String(minhasAutomacoes[0].id) : undefined),
           }, "Executar operação")));
 
       const navegacao = h("nav", { class: "tabs", "aria-label": "Seções do plugin" },
@@ -766,19 +771,116 @@
             onclick: () => abrirPlugin(plugin.id, chave),
           }, rotulo, typeof contagem === "number" && contagem > 0 ? h("b", {}, String(contagem)) : null)));
 
+      const automation = automationId
+        ? minhasAutomacoes.find((item) => String(item.id) === String(automationId)) || minhasAutomacoes[0]
+        : null;
+
       content.replaceChildren(
         h("button", { class: "back-link", type: "button", onclick: () => navigate("automacoes") }, "← Voltar para automações"),
         cabecalho,
         navegacao,
         corpoDaAba(plugin, aba, { minhasAutomacoes, meusRuns, taxa, tempoMedio, falhas, ultima }));
+
+      if (aba === "painel") {
+        await montarTelaDoPlugin(plugin, automation);
+      }
     } catch (error) {
       content.replaceChildren(emptyState("Não foi possível carregar o plugin", error.message));
     }
   }
 
+  /**
+   * Formulário dos campos de configuração declarados pelo plugin (settings do plugin.yml).
+   * Senhas nunca voltam do servidor: o campo mostra só se já existe uma no cofre.
+   */
+  async function carregarConfiguracoesPlugin(plugin, alvo) {
+    let dados;
+    try {
+      dados = await api(`/api/plugins/${encodeURIComponent(plugin.id)}/settings`);
+    } catch (error) {
+      alvo.replaceChildren(emptyState("Não foi possível carregar as configurações", error.message));
+      return;
+    }
+    const entradas = new Map();
+    const grupos = new Map();
+    for (const campo of dados.fields) {
+      const grupo = campo.group || "Configurações";
+      if (!grupos.has(grupo)) grupos.set(grupo, []);
+      let entrada;
+      if (campo.type === "select") {
+        entrada = h("select", { name: campo.key },
+          campo.options.map((op) => h("option", { value: op.value, selected: op.value === campo.value }, op.label)));
+      } else {
+        entrada = h("input", {
+          name: campo.key,
+          type: campo.type === "password" ? "password" : campo.type === "number" ? "number" : "text",
+          autocomplete: campo.type === "password" ? "new-password" : "off",
+          placeholder: campo.type === "password" ? (campo.defined ? "•••••••• (já definida — deixe vazio para manter)" : "não definida") : "",
+        });
+        if (campo.type !== "password") entrada.value = campo.value || "";
+      }
+      entradas.set(campo.key, entrada);
+      grupos.get(grupo).push(h("label", { class: "field" },
+        h("span", { class: "field-label" }, campo.label + (campo.required ? " *" : "")),
+        entrada,
+        campo.type === "password"
+          ? h("span", { class: "muted small" }, campo.defined ? "Guardada no cofre do SIA." : "Ainda não definida.")
+          : null,
+        campo.help ? h("span", { class: "muted small" }, campo.help) : null));
+    }
+    const feedback = h("p", { class: "feedback" });
+    const salvar = h("button", { class: "btn btn-sm btn-primary", type: "button" }, "Salvar configurações");
+    salvar.addEventListener("click", async () => {
+      const values = {};
+      entradas.forEach((entrada, chave) => { values[chave] = entrada.value; });
+      salvar.disabled = true;
+      feedback.className = "feedback";
+      feedback.textContent = "Salvando...";
+      try {
+        const r = await api(`/api/plugins/${encodeURIComponent(plugin.id)}/settings`, { method: "POST", body: { values } });
+        feedback.className = "feedback ok";
+        feedback.textContent = r.secretsPersisted === false
+          ? "Salvo. A senha vale até o SIA ser reiniciado (não foi possível gravá-la no Windows)."
+          : "Configurações salvas.";
+        carregarConfiguracoesPlugin(plugin, alvo);
+      } catch (error) {
+        feedback.className = "feedback err";
+        feedback.textContent = error.message;
+        salvar.disabled = false;
+      }
+    });
+    alvo.replaceChildren(
+      h("h3", { class: "title" }, "Configurações do plugin"),
+      h("p", { class: "muted small", style: "margin-top: 2px" }, "Valores usados pelo plugin. Senhas ficam no cofre do SIA e não aparecem aqui."),
+      ...[...grupos.entries()].map(([titulo, campos]) =>
+        h("div", { style: "margin-top: 16px" },
+          h("p", { class: "eyebrow" }, titulo),
+          h("div", { class: "form-grid", style: "margin-top: 8px" }, campos))),
+      h("div", { class: "row", style: "justify-content: flex-end; margin-top: 18px; gap: 10px; align-items: center" },
+        feedback, salvar));
+  }
+
   /** Monta o conteúdo da aba escolhida. */
   function corpoDaAba(plugin, aba, dados) {
     const { minhasAutomacoes, meusRuns, taxa, tempoMedio, falhas, ultima } = dados;
+
+    if (aba === "painel") {
+      return h("section", { class: "plugin-screen-wrap" },
+        h("div", { class: "plugin-screen-head" },
+          h("span", { class: "eyebrow" }, `${plugin.name} · v${plugin.version}`),
+          h("button", {
+            class: "btn btn-sm",
+            type: "button",
+            onclick: () => abrirPlugin(plugin.id, "visao"),
+          }, "Fechar painel")),
+        h("div", { class: "plugin-screen" },
+          h("iframe", {
+            id: "panel-frame",
+            class: "panel-frame",
+            sandbox: "allow-scripts allow-forms",
+            title: "Interface do plugin",
+          })));
+    }
 
     if (aba === "operacoes") {
       return h("section", { class: "card" },
@@ -795,13 +897,13 @@
                     class: "btn btn-sm",
                     type: "button",
                     disabled: plugin.state !== "ENABLED",
-                    onclick: () => openPluginPanel(plugin, automation),
+                    onclick: () => abrirPlugin(plugin.id, "painel", String(automation.id)),
                   }, "Executar"))))
           : emptyState("Nenhuma operação declarada", "O manifesto deste plugin não expõe automações."));
     }
 
     if (aba === "configuracoes") {
-      return h("section", { class: "card" },
+      const metadados = h("section", { class: "card" },
         h("h3", { class: "title" }, "Configuração"),
         h("dl", { class: "kv", style: "margin-top: 14px" },
           dt("Id"), dd(plugin.id),
@@ -827,6 +929,11 @@
               abrirPlugin(plugin.id, "configuracoes");
             },
           }, "Remover")));
+      if (!plugin.hasSettings) return metadados;
+      const formulario = h("section", { class: "card", style: "margin-bottom: 16px" },
+        h("p", { class: "muted" }, "Carregando configurações..."));
+      carregarConfiguracoesPlugin(plugin, formulario);
+      return h("div", {}, formulario, metadados);
     }
 
     if (aba === "logs") {
@@ -866,7 +973,7 @@
                   class: "btn btn-sm btn-primary",
                   type: "button",
                   disabled: plugin.state !== "ENABLED",
-                  onclick: () => openPluginPanel(plugin, minhasAutomacoes[0]),
+                  onclick: () => abrirPlugin(plugin.id, "painel", String(minhasAutomacoes[0].id)),
                 }, "Abrir operação"))
             : null)),
       h("section", { class: "card" },
@@ -886,22 +993,17 @@
   /* ---------------- painel do plugin ---------------- */
 
   /**
-   * Todo plugin tem interface propria: o console so abre a moldura e entrega as automacoes.
+   * Tela do plugin em pagina cheia: o console entrega a area e o plugin desenha o proprio painel.
+   * A troca continua por postMessage (sia:init / sia:execute / sia:result) — nada de pop-up.
    *
    * @param {Plugin} plugin
    * @param {Automation | null} automation
    */
-  async function openPluginPanel(plugin, automation) {
-    const frame = $("#panel-frame");
-    $("#panel-eyebrow").textContent = `${plugin.name} · v${plugin.version}`;
-    $("#panel-title").textContent = automation ? automation.name || automation.id : "Painel";
-    const ui = plugin.ui;
-    const window_ = $(".panel-window");
-    window_.style.setProperty("--panel-w", `${ui.width}px`);
-    window_.style.setProperty("--panel-h", `${ui.height}px`);
-    $("#panel").hidden = false;
-    document.body.style.overflow = "hidden";
+  async function montarTelaDoPlugin(plugin, automation) {
+    const frame = /** @type {HTMLIFrameElement | null} */ ($("#panel-frame"));
+    if (!frame) return;
     state.panel = { plugin, frame, automation };
+    document.body.style.overflow = "";
 
     // o painel recebe todas as automacoes do plugin para montar a propria tela
     let automations = [];
@@ -919,21 +1021,12 @@
         automation,
         automations,
       });
-    frame.src = `/api/plugins/${encodeURIComponent(plugin.id)}/ui/${ui.entry}`;
+    frame.src = `/api/plugins/${encodeURIComponent(plugin.id)}/ui/${plugin.ui.entry}`;
   }
 
   function sendToPanel(message) {
     const frame = state.panel && state.panel.frame;
     if (frame && frame.contentWindow) frame.contentWindow.postMessage(message, "*");
-  }
-
-  function closePanel() {
-    const frame = $("#panel-frame");
-    $("#panel").hidden = true;
-    document.body.style.overflow = "";
-    state.panel = null;
-    frame.onload = null;
-    frame.src = "about:blank";
   }
 
   async function runFromPanel(automationId, params) {
@@ -982,7 +1075,8 @@
       case "sia:log":
         break; // o log oficial é o do Core
       case "sia:close":
-        closePanel();
+        // a tela vive numa aba da pagina do plugin: fechar = voltar para a visao geral
+        if (panel.plugin) abrirPlugin(panel.plugin.id, "visao");
         break;
       default:
         break;
@@ -1169,8 +1263,7 @@
         return;
       }
       closeDrawer();
-      await abrirPlugin(plugin.id);
-      openPluginPanel(plugin, automation);
+      await abrirPlugin(plugin.id, "painel", String(automation.id));
     } catch (error) {
       toast(error.message, "error");
     }
@@ -1564,13 +1657,18 @@
   document.addEventListener("click", (event) => {
     const target = /** @type {HTMLElement} */ (event.target);
     if (target.closest("[data-close='drawer']")) closeDrawer();
-    if (target.closest("[data-close='panel']")) closePanel();
   });
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
-      if (!$("#panel").hidden) closePanel();
-      else if (!$("#drawer").hidden) closeDrawer();
+      if (state.view === "plugin" && location.hash.includes("tab=painel")) {
+        const alvo = location.hash.match(/^#\/plugin\/([^?]+)/);
+        if (alvo) {
+          abrirPlugin(decodeURIComponent(alvo[1]), "visao");
+          return;
+        }
+      }
+      if (!$("#drawer").hidden) closeDrawer();
       return;
     }
     // "/" foca a busca do histórico, como em ferramentas de operação

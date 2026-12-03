@@ -32,6 +32,33 @@ public final class ManifestValidator {
     validateDependencies(manifest);
     validateOs(manifest);
     validateUi(manifest);
+    validateSettings(manifest);
+  }
+
+  private static final Pattern SETTING_KEY = Pattern.compile("^[a-z][a-z0-9._-]{0,63}$");
+
+  /** Campos de configuracao: chave unica e valida, tipo conhecido, select com opcoes. */
+  private void validateSettings(PluginManifest manifest) throws InvalidPluginException {
+    Set<String> keys = new java.util.HashSet<>();
+    for (PluginManifest.Setting setting : manifest.settings()) {
+      String key = setting.key();
+      if (key == null || !SETTING_KEY.matcher(key).matches()) {
+        throw new InvalidPluginException("settings", "chave invalida: '" + key + "'");
+      }
+      if (!keys.add(key)) {
+        throw new InvalidPluginException("settings", "chave repetida: '" + key + "'");
+      }
+      if (!PluginManifest.Setting.TYPES.contains(setting.type())) {
+        throw new InvalidPluginException(
+            "settings." + key, "tipo desconhecido: '" + setting.type() + "'");
+      }
+      if ("select".equals(setting.type()) && setting.options().isEmpty()) {
+        throw new InvalidPluginException("settings." + key, "select precisa de options");
+      }
+      if (setting.secret() && setting.defaultValue() != null) {
+        throw new InvalidPluginException("settings." + key, "campo password nao aceita default");
+      }
+    }
   }
 
   /**

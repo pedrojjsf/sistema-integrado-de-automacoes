@@ -25,6 +25,8 @@ import java.util.Set;
  * @param permissions recursos pedidos ao Core
  * @param dependencies ids de outros plugins exigidos
  * @param requiresOs sistemas operacionais aceitos (vazio = qualquer)
+ * @param ui interface propria do plugin
+ * @param settings campos de configuracao que o console mostra na aba "Configuracoes" do plugin
  */
 public record PluginManifest(
     String id,
@@ -40,7 +42,8 @@ public record PluginManifest(
     List<String> permissions,
     List<String> dependencies,
     @JsonProperty("requires-os") List<String> requiresOs,
-    Ui ui) {
+    Ui ui,
+    List<Setting> settings) {
 
   public static final String DEFAULT_PROCESS_PROTOCOL = "stdio-jsonl-v1";
 
@@ -49,6 +52,7 @@ public record PluginManifest(
     permissions = permissions == null ? List.of() : List.copyOf(permissions);
     dependencies = dependencies == null ? List.of() : List.copyOf(dependencies);
     requiresOs = requiresOs == null ? List.of() : List.copyOf(requiresOs);
+    settings = settings == null ? List.of() : List.copyOf(settings);
     if (kind == PluginKind.PROCESS && protocol == null) {
       protocol = DEFAULT_PROCESS_PROTOCOL;
     }
@@ -61,6 +65,49 @@ public record PluginManifest(
     }
     return granted;
   }
+
+  /**
+   * Campo de configuracao do plugin, editado pelo console (aba "Configuracoes").
+   *
+   * <p>Valores comuns chegam ao plugin por {@code context.config()}. Campos {@code password} sao
+   * segredos: vao para o cofre (variavel {@code SIA_SECRET_<plugin>_<chave>}), chegam por {@code
+   * context.secrets()} e nunca voltam para o console.
+   *
+   * @param key chave (minusculas, digitos, ponto, hifen e sublinhado)
+   * @param label rotulo mostrado
+   * @param type text, email, number, select ou password
+   * @param help explicacao curta abaixo do campo
+   * @param group titulo do grupo de campos
+   * @param defaultValue valor padrao
+   * @param options opcoes de um select
+   * @param required se o campo e obrigatorio
+   */
+  public record Setting(
+      String key,
+      String label,
+      String type,
+      String help,
+      String group,
+      @JsonProperty("default") String defaultValue,
+      List<Option> options,
+      Boolean required) {
+
+    public static final java.util.Set<String> TYPES =
+        java.util.Set.of("text", "email", "number", "select", "password");
+
+    public Setting {
+      type = type == null ? "text" : type;
+      options = options == null ? List.of() : List.copyOf(options);
+      required = Boolean.TRUE.equals(required);
+    }
+
+    public boolean secret() {
+      return "password".equals(type);
+    }
+  }
+
+  /** Opcao de um campo select. */
+  public record Option(String value, String label) {}
 
   /**
    * Interface do plugin: uma pagina propria, como a janela de um plugin de audio.

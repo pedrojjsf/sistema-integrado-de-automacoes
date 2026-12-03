@@ -31,7 +31,8 @@ public final class EnvSecretAccess implements SecretAccess {
     this(pluginId, permissions, environment::get);
   }
 
-  EnvSecretAccess(
+  /** Com uma fonte propria (ex.: o cofre do SIA, que soma o ambiente ao que o console definiu). */
+  public EnvSecretAccess(
       String pluginId, PermissionCheck permissions, Function<String, String> environment) {
     this.pluginId = pluginId;
     this.permissions = permissions;

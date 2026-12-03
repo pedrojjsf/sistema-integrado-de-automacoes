@@ -150,7 +150,14 @@ public final class SiaCore implements AutoCloseable {
                     resolve(process.command()), Duration.ofMinutes(process.timeoutMinutes()))));
     PluginContextFactory contexts =
         new PluginContextFactory(
-            database, writer, ProcessAllowlist.ofSpecs(specs), events, Clock.systemUTC());
+            database,
+            writer,
+            ProcessAllowlist.ofSpecs(specs),
+            events,
+            Clock.systemUTC(),
+            new com.accord.sia.core.settings.PluginSettings(
+                databasePath.toAbsolutePath().getParent().resolve("plugin-settings")),
+            new com.accord.sia.core.settings.SecretVault());
 
     Path pluginsDirectory = Path.of(config.plugins().directory());
     PluginRegistry registry = new PluginRegistry();
@@ -257,6 +264,16 @@ public final class SiaCore implements AutoCloseable {
 
   public Path databasePath() {
     return databasePath;
+  }
+
+  /** Valores da aba "Configuracoes" dos plugins. */
+  public com.accord.sia.core.settings.PluginSettings pluginSettings() {
+    return contexts.settings();
+  }
+
+  /** Cofre de segredos dos plugins. */
+  public com.accord.sia.core.settings.SecretVault secretVault() {
+    return contexts.vault();
   }
 
   public SiaConfig config() {

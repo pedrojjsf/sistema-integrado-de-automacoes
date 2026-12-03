@@ -152,6 +152,8 @@ public final class SiaServer implements AutoCloseable {
     app.get("/api/plugins", this::plugins);
     app.get("/api/plugins/{id}", this::plugin);
     app.get("/api/plugins/{id}/ui/*", this::pluginUi);
+    app.get("/api/plugins/{id}/settings", this::pluginSettings);
+    app.post("/api/plugins/{id}/settings", this::savePluginSettings);
     app.get("/api/automations", this::automations);
     app.post("/api/runs", this::createRun);
     app.get("/api/runs/{id}/events", this::events);
@@ -340,6 +342,7 @@ public final class SiaServer implements AutoCloseable {
     view.put("version", plugin.manifest().version());
     view.put("description", plugin.manifest().description());
     view.put("state", plugin.state().name());
+    view.put("hasSettings", !plugin.manifest().settings().isEmpty());
     view.put("automations", plugin.instance().automations().stream().map(a -> a.id()).toList());
     var ui = plugin.manifest().ui();
     view.put(
@@ -347,6 +350,90 @@ public final class SiaServer implements AutoCloseable {
         ui == null
             ? null
             : Map.of("entry", ui.entry(), "width", ui.width(), "height", ui.height()));
+    return view;
+  }
+
+  /**
+   * Campos da aba "Configuracoes" do plugin com os valores atuais. Segredos voltam so como
+   * "definido" (sim/nao), nunca o valor.
+   */
+  private void pluginSettings(Context ctx) {
+    ctx.json(settingsView(knownPlugin(ctx.pathParam("id")), null));
+  }
+
+  /**
+   * Grava os campos. Campos {@code password} vazios mantem o segredo atual; preenchidos vao para o
+   * cofre (e o valor nao e registrado em lugar nenhum alem dele).
+   */
+  private void savePluginSettings(Context ctx) {
+    LoadedPlugin plugin = knownPlugin(ctx.pathParam("id"));
+    var manifest = plugin.manifest();
+    @SuppressWarnings("unchecked")
+    Map<String, Object> body = ctx.bodyAsClass(Map.class);
+    Object raw = body == null ? null : body.get("values");
+    if (!(raw instanceof Map<?, ?> input)) {
+      throw new IllegalArgumentException("informe values");
+    }
+    Map<String, String> plain = new LinkedHashMap<>();
+    Map<String, String> secrets = new LinkedHashMap<>();
+    for (var setting : manifest.settings()) {
+      if (!input.containsKey(setting.key())) {
+        continue;
+      }
+      Object value = input.get(setting.key());
+      String text = value == null ? "" : String.valueOf(value);
+      if (setting.secret()) {
+        if (!text.isBlank()) {
+          secrets.put(setting.key(), text);
+        }
+      } else {
+        plain.put(setting.key(), text);
+      }
+    }
+    core.pluginSettings().save(manifest, plain);
+    boolean persisted = true;
+    for (var entry : secrets.entrySet()) {
+      persisted &= core.secretVault().define(plugin.id(), entry.getKey(), entry.getValue());
+    }
+    ctx.json(settingsView(plugin, secrets.isEmpty() ? null : persisted));
+  }
+
+  private LoadedPlugin knownPlugin(String id) {
+    return core.plugin(id)
+        .orElseThrow(() -> new IllegalArgumentException("plugin desconhecido: " + id));
+  }
+
+  private Map<String, Object> settingsView(LoadedPlugin plugin, Boolean secretsPersisted) {
+    var manifest = plugin.manifest();
+    List<Map<String, Object>> fields = new java.util.ArrayList<>();
+    for (var setting : manifest.settings()) {
+      Map<String, Object> field = new LinkedHashMap<>();
+      field.put("key", setting.key());
+      field.put("label", setting.label() == null ? setting.key() : setting.label());
+      field.put("type", setting.type());
+      field.put("help", setting.help());
+      field.put("group", setting.group());
+      field.put("required", setting.required());
+      field.put(
+          "options",
+          setting.options().stream()
+              .map(o ->
+                  Map.of("value", o.value(), "label", o.label() == null ? o.value() : o.label()))
+              .toList());
+      if (setting.secret()) {
+        field.put("defined", core.secretVault().isDefined(plugin.id(), setting.key()));
+      } else {
+        String value = core.pluginSettings().value(manifest, setting.key());
+        field.put("value", value == null ? "" : value);
+      }
+      fields.add(field);
+    }
+    Map<String, Object> view = new LinkedHashMap<>();
+    view.put("plugin", plugin.id());
+    view.put("fields", fields);
+    if (secretsPersisted != null) {
+      view.put("secretsPersisted", secretsPersisted);
+    }
     return view;
   }
 

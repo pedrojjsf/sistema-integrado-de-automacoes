@@ -92,9 +92,10 @@ await sleep(3000);
 const frame = await cdp.send("Runtime.evaluate", {
   expression: `(() => {
     const iframe = document.querySelector("#panel-frame");
-    const panel = document.querySelector("#panel");
+    const tela = document.querySelector(".plugin-screen");
     return JSON.stringify({
-      painelVisivel: panel ? !panel.hidden : false,
+      painelVisivel: !!(tela && iframe),
+      telaCheia: tela ? Math.round(tela.getBoundingClientRect().width) : 0,
       origem: iframe ? iframe.getAttribute("src") : null,
     });
   })()`,

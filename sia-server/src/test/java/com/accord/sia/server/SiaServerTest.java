@@ -85,10 +85,13 @@ class SiaServerTest {
 
   @Test
   void painelDoPluginRodaEmSandboxSemMesmaOrigem() throws Exception {
+    // o iframe agora e criado pela pagina do plugin em app.js (tela cheia, nao pop-up)
+    HttpResponse<String> script = get("/app.js", "admin-token");
     HttpResponse<String> page = get("/index.html", "admin-token");
 
     // allow-scripts + allow-same-origin juntos quebrariam o isolamento do iframe
-    assertThat(page.body()).contains("sandbox=\"allow-scripts allow-forms\"");
+    assertThat(script.body()).contains("sandbox: \"allow-scripts allow-forms\"");
+    assertThat(script.body()).doesNotContain("allow-same-origin");
     assertThat(page.body()).doesNotContain("allow-same-origin");
   }
 
