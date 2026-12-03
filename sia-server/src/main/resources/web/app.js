@@ -695,6 +695,7 @@
     if (aba !== "painel" && state.panel) {
       state.panel = null;
     }
+    if (aba !== "painel") liberarTelaCheia();
     await renderPluginPage(id, aba || "visao", automationId);
   }
 
@@ -1005,6 +1006,10 @@
     state.panel = { plugin, frame, automation };
     document.body.style.overflow = "";
 
+    // o painel ocupa a area de conteudo: o console nao adiciona uma segunda barra de rolagem
+    document.body.classList.add("painel-cheio");
+    ajustarAlturaDaTela();
+
     // o painel recebe todas as automacoes do plugin para montar a propria tela
     let automations = [];
     try {
@@ -1014,14 +1019,32 @@
       automations = automation ? [automation] : [];
     }
 
-    frame.onload = () =>
+    frame.onload = () => {
+      ajustarAlturaDaTela();
       sendToPanel({
         type: "sia:init",
         plugin: { id: plugin.id, name: plugin.name, version: plugin.version },
         automation,
         automations,
       });
+    };
     frame.src = `/api/plugins/${encodeURIComponent(plugin.id)}/ui/${plugin.ui.entry}`;
+  }
+
+  /**
+   * A area do plugin tem exatamente a altura livre da tela, para existir uma unica barra de
+   * rolagem (a do plugin). Plugins que preferem crescer com o conteudo podem mandar
+   * `sia:height` e ai a pagina passa a rolar.
+   */
+  function ajustarAlturaDaTela() {
+    const tela = $(".plugin-screen");
+    if (!tela || tela.dataset.alturaFixa) return;
+    const topo = tela.getBoundingClientRect().top;
+    tela.style.height = Math.max(320, Math.round(window.innerHeight - topo - 16)) + "px";
+  }
+
+  function liberarTelaCheia() {
+    document.body.classList.remove("painel-cheio");
   }
 
   function sendToPanel(message) {
@@ -1074,6 +1097,17 @@
         break;
       case "sia:log":
         break; // o log oficial é o do Core
+      case "sia:height":
+        // extensao opcional: o plugin prefere crescer com o conteudo e deixar a pagina rolar
+        if (typeof message.height === "number" && message.height > 0) {
+          const tela = $(".plugin-screen");
+          if (tela) {
+            tela.dataset.alturaFixa = "1";
+            tela.style.height = Math.max(320, Math.round(message.height)) + "px";
+          }
+          liberarTelaCheia();
+        }
+        break;
       case "sia:close":
         // a tela vive numa aba da pagina do plugin: fechar = voltar para a visao geral
         if (panel.plugin) abrirPlugin(panel.plugin.id, "visao");
@@ -1657,6 +1691,10 @@
   document.addEventListener("click", (event) => {
     const target = /** @type {HTMLElement} */ (event.target);
     if (target.closest("[data-close='drawer']")) closeDrawer();
+  });
+
+  window.addEventListener("resize", () => {
+    if ($(".plugin-screen")) ajustarAlturaDaTela();
   });
 
   document.addEventListener("keydown", (event) => {

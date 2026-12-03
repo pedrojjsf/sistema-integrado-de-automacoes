@@ -81,7 +81,44 @@ do console, sem `top.location`, sem cookie. A conversa é só por mensagens.
 |---|---|
 | `sia:ready` | painel carregado (o console pode enviar `sia:init` de novo) |
 | `sia:execute` | `{automation, params}` — o console executa e responde com `sia:result` |
+| `sia:height` | `{height}` — opcional: o plugin prefere crescer e deixar a **página** rolar |
 | `sia:close` | fecha o painel |
+
+## Ocupar a área de conteúdo (uma barra de rolagem só)
+
+O painel **não é um pop-up**: ele ocupa a área de conteúdo da página do plugin. O Core entrega
+exatamente a altura livre da janela e **não** adiciona barra de rolagem própria — então a única
+barra que deve existir é a do seu painel.
+
+Para isso, o layout do painel precisa assumir a altura recebida:
+
+```css
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; }
+.conteudo { flex: 1; min-height: 0; overflow-y: auto; } /* a barra é do plugin */
+```
+
+Regras:
+
+- **Não** use `height: 100vh` em elementos internos nem `position: fixed` para o conteúdo: o
+  painel já recebe a altura certa.
+- O conteúdo rolável deve ter `overflow-y: auto` e `min-height: 0` dentro de um flex/grid.
+- Se o seu painel for **curto** (um formulário pequeno), não faça nada: ele fica centralizado na
+  área disponível, sem barra nenhuma.
+- Se o seu painel precisa **crescer com o conteúdo** (ex.: uma tabela longa em vez de uma área
+  rolável interna), mande a altura desejada e a página passa a rolar:
+
+  ```js
+  const reportarAltura = () =>
+    parent.postMessage({ type: "sia:height", height: document.documentElement.scrollHeight }, "*");
+  new ResizeObserver(reportarAltura).observe(document.body);
+  reportarAltura();
+  ```
+
+  Nesse modo a barra é a da **página do SIA** — ainda uma só.
+
+> Regra de ouro: **o console nunca rola quando o painel está aberto; ou rola o plugin por dentro,
+> ou a página cresce junto.** Duas barras = painel fora do contrato.
 
 ### Exemplo mínimo
 

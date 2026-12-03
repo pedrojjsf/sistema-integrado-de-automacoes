@@ -245,7 +245,8 @@ steps:
 - [ ] `assertNoSensitiveData` no teste com dado sensível
 - [ ] `shutdown()` idempotente, sem thread ou conexão vazando
 - [ ] `mvn verify` do plugin verde
-- [ ] se tiver painel: `ui.entry` no manifesto e página testada em 520×460
+- [ ] `ui.entry` no manifesto e página testada em 520×460
+- [ ] painel ocupa a área de conteúdo: `height: 100%` e rolagem por dentro (uma barra só)
 
 ---
 
@@ -267,6 +268,11 @@ O console abre essa página num painel isolado e conversa por mensagens:
 parent.postMessage({ type: "sia:execute", automation: "meu-plugin.rodar", params: { x: 1 } }, "*");
 addEventListener("message", (e) => { if (e.data.type === "sia:result") mostrar(e.data.outputs); });
 ```
+
+O painel **ocupa a área de conteúdo** da página do plugin (não é pop-up): o Core entrega a altura
+livre da tela e não cria barra de rolagem própria, então a sua página deve usar `height: 100%` e
+rolar por dentro — ou reportar `sia:height` para crescer junto com a página. Regra completa e
+exemplo em [PLUGIN_UI.md](PLUGIN_UI.md#ocupar-a-área-de-conteúdo-uma-barra-de-rolagem-só).
 
 O resultado chega **com valores** (execução `wait=true`), mas o histórico continua guardando apenas as
 chaves. Guia completo do painel e do protocolo: [PLUGIN_UI.md](PLUGIN_UI.md).

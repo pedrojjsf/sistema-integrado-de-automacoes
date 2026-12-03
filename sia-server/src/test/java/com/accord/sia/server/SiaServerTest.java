@@ -96,6 +96,19 @@ class SiaServerTest {
   }
 
   @Test
+  void painelDoPluginOcupaAUmaBarraDeRolagem() throws Exception {
+    // contrato do painel: o Core entrega a altura e nao cria uma segunda barra de rolagem
+    HttpResponse<String> script = get("/app.js", "admin-token");
+    HttpResponse<String> css = get("/styles.css", "admin-token");
+
+    assertThat(script.body())
+        .contains("painel-cheio")
+        .contains("sia:height")
+        .contains("ajustarAlturaDaTela");
+    assertThat(css.body()).contains("body.painel-cheio { overflow: hidden; }");
+  }
+
+  @Test
   void entregaFolhasDeEstiloValidas() throws Exception {
     HttpResponse<String> css = get("/styles.css", "admin-token");
 
