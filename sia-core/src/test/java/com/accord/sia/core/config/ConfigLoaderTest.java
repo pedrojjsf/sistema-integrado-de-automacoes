@@ -9,6 +9,20 @@ import org.junit.jupiter.api.Test;
 class ConfigLoaderTest {
 
   @Test
+  void exemploDeRedeLocalEhValido() throws IOException {
+    // o exemplo versionado precisa continuar valido: e o primeiro passo de quem quer acessar
+    // o SIA de outro dispositivo da rede
+    SiaConfig config =
+        new ConfigLoader().read(java.nio.file.Path.of("..", "config", "lan.example.yml"));
+
+    assertThat(config.server().host()).isEqualTo("0.0.0.0");
+    assertThat(config.auth().mode()).isEqualTo("dev");
+    assertThat(config.auth().tokens()).hasSize(1);
+    assertThat(config.auth().tokens().values())
+        .allSatisfy(token -> assertThat(token.roles()).contains("ADMIN"));
+  }
+
+  @Test
   void leConfiguracaoCompleta() throws IOException {
     SiaConfig config =
         new ConfigLoader()

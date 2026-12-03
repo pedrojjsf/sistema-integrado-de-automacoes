@@ -72,6 +72,39 @@ A linguagem visual está em [DESIGN.md](DESIGN.md). **Todo plugin traz a própri
 ([docs/PLUGIN_UI.md](docs/PLUGIN_UI.md)): o console abre a página dele num painel isolado e conversa
 por mensagens — o resultado volta com valores, mas o histórico continua guardando só as chaves.
 
+### Acessar de outro dispositivo da rede
+
+Dá para abrir o console no celular ou em outro PC da mesma rede. O SIA **não** sobe aberto assim:
+`auth.mode: none` só é aceito em loopback, então para sair da máquina é preciso uma chave.
+
+1. Copie o exemplo e troque a chave:
+
+   ```bat
+   copy config\lan.example.yml config\lan.yml
+   ```
+
+2. Edite `config\lan.yml`: `server.host: 0.0.0.0` e `auth.tokens` com uma chave longa e aleatória.
+
+3. Suba com esse config:
+
+   ```bat
+   siad.cmd config\lan.yml
+   ```
+
+4. Descubra o IP da máquina (`ipconfig`) e libere a porta no firewall **só para a rede privada**
+   — em um PowerShell **como administrador**:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "SIA 8080 (rede local)" -Direction Inbound -Protocol TCP `
+     -LocalPort 8080 -Action Allow -Profile Private
+   ```
+
+5. Abra `http://SEU-IP:8080` no outro dispositivo e informe a chave.
+
+O token vai em HTTP puro: em rede local isso é aceitável para uso pessoal, mas para expor fora de
+casa use um reverse proxy com TLS (o daemon continua atrás dele) e tokens mais fortes. As regras de
+papel valem normalmente — dá para dar `VIEWER` a quem só precisa acompanhar.
+
 ![Painel](docs/screenshots/painel.png)
 ![Automações](docs/screenshots/automacoes.png)
 ![Página do plugin](docs/screenshots/plugin-page.png)

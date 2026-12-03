@@ -33,3 +33,4 @@ erros/
 *.lck
 node_modules/
 *.lock.pid
+config/lan.yml

@@ -1,0 +1,32 @@
+# Exemplo para acessar o SIA de outro dispositivo da mesma rede.
+# Copie para config/lan.yml (esse arquivo fica fora do git) e troque a chave.
+#
+#   siad.cmd config\lan.yml        (primeiro plano)
+#   (ou) copie para config\local.yml se preferir o sia.cmd start
+#
+# Segurança: com host 0.0.0.0 o daemon sai da maquina, então auth.mode=none é
+# recusado pelo próprio SIA. Aqui usa-se auth.mode=dev com uma chave estática:
+# quem abrir o endereço precisa informar essa chave na tela de entrada.
+server:
+  host: 0.0.0.0
+  port: 8080
+
+database:
+  path: data/sia.db
+
+plugins:
+  directory: plugins
+
+scheduler:
+  zone: America/Sao_Paulo
+
+auth:
+  mode: dev
+  tokens:
+    # troque por uma chave longa e aleatória (ex.: 32+ caracteres)
+    troque-esta-chave:
+      subject: operador
+      name: Operador
+      roles: [ADMIN]
+
+processes: {}
