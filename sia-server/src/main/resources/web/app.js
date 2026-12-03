@@ -1036,29 +1036,20 @@
   }
 
   /**
-   * Sem altura informada pelo plugin, o painel preenche a area livre e a pagina nao rola (a barra
-   * e a do plugin). Quando ele informa `sia:height` (via /panel-client.js), a pagina passa a rolar
-   * e o painel cresce. Se a janela for curta demais para caber o cabecalho + painel, a pagina
-   * volta a rolar e o painel recebe uma altura util — nada fica cortado.
+   * Modo area: o painel sempre preenche a tela e a pagina nunca rola (a barra e a do painel).
+   * Modo content: o painel cresce com o conteudo e a pagina rola. Nada de meia-medida.
    */
   function ajustarAlturaDaTela() {
     const tela = $(".plugin-screen");
     if (!tela) return;
     if (tela.dataset.modo === "content") {
-      // cresce com o conteudo: altura inicial de reserva ate o painel informar
       if (!tela.dataset.alturaFixa) tela.style.height = "480px";
       document.body.classList.remove("painel-cheio");
       return;
     }
-
-    const livre = window.innerHeight - tela.getBoundingClientRect().top - 16;
-    if (livre >= 300) {
-      tela.style.height = "";
-      document.body.classList.add("painel-cheio");
-      return;
-    }
-    document.body.classList.remove("painel-cheio");
-    tela.style.height = Math.max(360, Math.round(window.innerHeight * 0.6)) + "px";
+    // area (padrao): trava a pagina e deixa o flex preencher a altura disponivel
+    tela.style.height = "";
+    document.body.classList.add("painel-cheio");
   }
 
   /** O plugin informou a altura (modo content): a partir daqui quem rola e a pagina. */
