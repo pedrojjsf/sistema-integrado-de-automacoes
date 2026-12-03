@@ -164,6 +164,13 @@ Isso mantém a decisão D8 (nada sensível em banco) e ainda permite tela rica.
 - abrir janela, navegar o topo ou rodar plugin de terceiro;
 - executar automação sem permissão: o pedido passa pelo Core, que aplica as mesmas regras.
 
+## Conta, servidor e senha não vão no painel
+
+Dados técnicos que mudam pouco (conta, servidor, porta, senha, token) ficam na aba
+**Configurações** do plugin, declarados em `settings` no manifesto. O console desenha o formulário,
+valida e guarda as senhas no cofre; o painel só lê o resultado. Veja
+[PLUGIN_GUIDE.md, seção 12](PLUGIN_GUIDE.md#12-configurações-do-plugin-aba-configurações).
+
 ## Checklist de um painel
 
 - [ ] `ui.entry` no manifesto e arquivo dentro do pacote

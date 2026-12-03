@@ -69,6 +69,9 @@ ui:                           # OBRIGATÓRIO: a tela do plugin
   width: 560
   height: 460
 permissions: [storage]        # mínimo necessário — deny-by-default
+settings:                     # opcional: campos da aba "Configurações" (seção 12)
+  - key: api.usuario
+    label: Usuário
 ```
 
 No modo `process` troque `main` por:
@@ -83,7 +86,8 @@ ui:
 O validador recusa: campo desconhecido, id fora do formato, versão fora de SemVer, `api-version`
 incompatível, `kind` ausente, `main` faltando (java) ou `command` faltando (process), caminho
 absoluto, `..`, protocolo diferente de `stdio-jsonl-v1`, permissão desconhecida, dependência
-inexistente, `requires-os` inválido e **`ui` ausente**.
+inexistente, `requires-os` inválido, **`ui` ausente** e `settings` inválido (chave, tipo, `select` sem
+opções, `password` com `default`).
 
 ---
 
@@ -133,9 +137,9 @@ Tudo vem do contexto — o plugin nunca recebe o Core:
 | Serviço | Permissão | Uso |
 |---|---|---|
 | `ctx.log()` | — | log estruturado; **sem interpolação de valores** |
-| `ctx.config()` | — | configuração do plugin (`config.yml`) |
+| `ctx.config()` | — | configuração do plugin: o que o usuário salvou na aba "Configurações" (seção 12), senão o `default` do manifesto, senão o `config.yml` |
 | `ctx.storage()` | `storage` | chave-valor namespaced por plugin |
-| `ctx.secrets()` | `secrets` | segredo resolvido por nome, escopado ao plugin |
+| `ctx.secrets()` | `secrets` | segredo resolvido por nome, escopado ao plugin (inclui os campos `password` da aba "Configurações") |
 | `ctx.events()` | — | eventos para outros plugins (não persistidos) |
 | `ctx.processes()` | `process` | executar processo pela allowlist do Core |
 | `ctx.progress()` | — | progresso (vira SSE no daemon) |
@@ -247,6 +251,8 @@ steps:
 - [ ] `mvn verify` do plugin verde
 - [ ] `ui.entry` no manifesto e página testada em 520×460
 - [ ] painel inclui `/panel-client.js` e cresce como conteúdo (a página rola, nada é cortado)
+- [ ] conta, servidor e senha ficam em `settings` (aba "Configurações"), não em campo do painel
+- [ ] nenhum segredo em `config.yml`, `default` ou arquivo do plugin: só em campo `password`
 
 ---
 
@@ -283,3 +289,130 @@ chaves. Guia completo do painel e do protocolo: [PLUGIN_UI.md](PLUGIN_UI.md).
 - **Versão da API** (`api-version`): o Core rejeita major diferente. Deprecação de método público usa
   `@Deprecated(forRemoval = true)` com uma minor de aviso antes da remoção.
 - Compatibilidade binária é verificada compilando os plugins de exemplo contra a API publicada.
+
+---
+
+## 12. Configurações do plugin (aba "Configurações")
+
+Conta, servidor, senha e outros dados que **mudam pouco e são técnicos** não pertencem ao painel
+do plugin: ali o usuário se confunde e a senha fica exposta. O plugin declara esses campos em
+`settings` e o console desenha o formulário na aba **Plugins › (plugin) › Configurações**, acima dos
+dados do plugin. O painel continua para o trabalho do dia a dia.
+
+```yaml
+permissions: [secrets]          # necessário para ler os campos password
+settings:
+  - key: smtp.usuario           # ^[a-z][a-z0-9._-]{0,63}$, única no manifesto
+    group: E-mails aos clientes # campos com o mesmo group ficam juntos, na ordem do manifesto
+    label: E-mail que envia
+    type: email
+    help: A caixa do escritório usada para enviar.
+  - key: smtp.senha
+    group: E-mails aos clientes
+    label: Senha desse e-mail
+    type: password              # vai para o cofre; nunca volta para a tela
+  - key: smtp.porta
+    group: Servidor de envio (técnico)
+    label: Porta
+    type: number
+    default: "465"              # texto entre aspas
+  - key: smtp.seguranca
+    group: Servidor de envio (técnico)
+    label: Segurança
+    type: select
+    default: ssl
+    options:
+      - { value: ssl, label: "SSL (porta 465)" }
+      - { value: starttls, label: "STARTTLS (porta 587)" }
+```
+
+| Campo | Obrigatório | Observação |
+|---|---|---|
+| `key` | sim | chave lida pelo plugin |
+| `label` | não | texto do campo (sem ele, aparece a `key`) |
+| `type` | não | `text` (padrão), `email`, `number`, `select` ou `password` |
+| `group` | não | título do bloco; sem ele, "Configurações" |
+| `help` | não | linha de ajuda abaixo do campo |
+| `default` | não | valor usado enquanto o usuário não salvar outro; **proibido** em `password` |
+| `options` | só em `select` | lista de `{value, label}` |
+| `required` | não | `true` recusa salvar o campo vazio |
+
+### Validação ao salvar
+
+O Core valida antes de gravar e devolve 400 com a mensagem:
+
+- `number`: inteiro (até 9 dígitos);
+- `email`: um ou mais e-mails separados por vírgula, ponto e vírgula ou espaço;
+- `select`: só um dos `options[].value`;
+- qualquer campo: até 2000 caracteres e, com `required: true`, não vazio.
+
+Validação do **sentido** do valor (servidor que responde, porta que combina com a segurança) é do
+plugin: avise no painel ou no resultado da automação.
+
+### Como o plugin lê
+
+```java
+@Override
+public void initialize(PluginContext ctx) {
+  this.config = ctx.config();      // guarde a referência: ela lê o valor atual a cada chamada
+  this.segredos = ctx.secrets();
+}
+
+String host = config.get("smtp.host", "");
+int porta = Integer.parseInt(config.get("smtp.porta", "465"));
+String senha = segredos.get("smtp.senha");  // campo password: mesma key, pelo cofre
+```
+
+- `ctx.config()` devolve o que o usuário salvou; senão o `default` do manifesto; senão o
+  `config.yml`. Valor vazio conta como "não informado".
+- A mudança vale **na hora**, sem reiniciar o plugin: não copie o valor para um campo no
+  `initialize`. Guarde a `Configuration` e leia quando for usar.
+- `AutomationContext` não tem `config()`. Se a automação precisa da configuração, o plugin a guarda
+  no `initialize` e a repassa.
+
+### Senhas (`type: password`)
+
+- O valor vai para o **cofre** do SIA (`ctx.secrets()`, mesma `key`) e nunca para o JSON de
+  configurações, para o log ou para a resposta da API.
+- No Windows, o cofre grava a variável de ambiente **do usuário** `SIA_SECRET_<PLUGIN>_<KEY>`
+  (sem administrador; o valor vai pela entrada padrão do PowerShell, nunca pela linha de comando).
+  Ela vale na hora e continua valendo depois de reiniciar o SIA. Se não der para gravar, a resposta
+  traz `secretsPersisted: false` e a tela avisa que a senha vale só até reiniciar.
+- A tela mostra apenas se a senha **já está definida**. Deixar o campo vazio mantém a atual.
+- Uma variável `SIA_SECRET_...` criada antes (por `setx`, por exemplo) continua valendo: a tela
+  mostra "já definida".
+
+### Onde fica
+
+| O quê | Onde |
+|---|---|
+| campos comuns | `<pasta do banco>/plugin-settings/<plugin>.json` (ex.: `data/plugin-settings/meu-plugin.json`) |
+| senhas | cofre: variável de usuário `SIA_SECRET_<PLUGIN>_<KEY>` (ex.: `SIA_SECRET_MEU_PLUGIN_SMTP_SENHA`) |
+
+### API
+
+```
+GET  /api/plugins/{id}/settings
+POST /api/plugins/{id}/settings   {"values": {"smtp.usuario": "a@b.com", "smtp.senha": "..."}}
+```
+
+A resposta traz `fields` com `key`, `label`, `type`, `help`, `group`, `required`, `options` e:
+
+- `value` nos campos comuns;
+- `defined` (`true`/`false`) nos campos `password`, nunca o valor.
+
+O `POST` só altera as chaves enviadas. A lista de plugins (`GET /api/plugins`) traz `hasSettings`
+para o console saber se mostra o formulário.
+
+### Quando usar `settings` e quando usar o painel
+
+| Dado | Onde |
+|---|---|
+| conta, servidor, porta, senha, token | `settings` |
+| nome do escritório, assinatura padrão | `settings` |
+| o que consultar agora, filtros, período, lista de CNPJs | painel |
+| decisões do dia a dia (aprovar, revisar, enviar) | painel |
+
+Exemplo real: o plugin `ecac-automacao-fiscal` tirou a conta de envio de e-mail do painel e a
+declarou em `settings`. O painel só mostra um resumo ("Envia como ... pelo servidor ...") e o
+caminho até a aba Configurações.
