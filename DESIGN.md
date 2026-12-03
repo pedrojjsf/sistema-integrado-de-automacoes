@@ -1,65 +1,83 @@
 ---
 name: SIA Console
-description: Console operacional do Sistema Integrado de Automações — sóbrio, denso na medida, feito para quem executa tarefas.
+description: Console operacional do Sistema Integrado de Automações — linguagem visual do prototipo SIAflow (Manrope + DM Mono, canvas claro, sidebar verde-escura, acento teal).
 colors:
-  paper: "#F6F5F1"
+  canvas: "#F6F7F4"
   card: "#FFFFFF"
-  sunken: "#EEECE6"
-  sidebar: "#101519"
-  sidebar-raised: "#171D22"
-  ink: "#14171B"
-  ink-soft: "#545B65"
-  ink-faint: "#858B94"
-  on-dark: "#E8ECEF"
-  on-dark-soft: "#9AA3AC"
-  line: "#E4E0D7"
-  line-strong: "#CFC9BA"
-  primary: "#0E5A5E"
-  primary-hover: "#0A474B"
-  primary-soft: "#E3EFEE"
-  success: "#1F6F43"
-  warning: "#8A5A00"
-  danger: "#9E2B2B"
+  sunken: "#F4F6F3"
+  sidebar: "#112025"
+  sidebar-muted: "#8D9A9F"
+  ink: "#17232A"
+  ink-soft: "#485961"
+  ink-faint: "#94A0A3"
+  on-dark: "#EAF0F0"
+  on-dark-soft: "#7E9194"
+  line: "#E2E6E3"
+  line-soft: "#EEF1EE"
+  primary: "#0C7E87"
+  primary-hover: "#0B7881"
+  teal-dark: "#096B77"
+  hero-grad-start: "#0D4A56"
+  mint: "#DFF4ED"
+  mint-strong: "#43C49C"
+  violet: "#776BE7"
+  amber: "#DC9740"
+  red: "#CA6C61"
+  badge: "#C7665F"
+  success: "#21805F"
+  warning: "#A96D22"
+  danger: "#B3453C"
+  tint-blue: "#EDF3FF"
+  tint-teal: "#E7F6F2"
+  tint-violet: "#F0EDFF"
+  tint-green: "#E7F5EF"
 typography:
   display:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
-    fontSize: 28px
-    fontWeight: 650
-    lineHeight: 1.15
+    fontFamily: "Manrope, Segoe UI, system-ui, sans-serif"
+    fontSize: 29px
+    fontWeight: 800
+    lineHeight: 1.22
   page-title:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
-    fontSize: 24px
-    fontWeight: 650
+    fontFamily: "Manrope, Segoe UI, system-ui, sans-serif"
+    fontSize: 26px
+    fontWeight: 800
     lineHeight: 1.2
   title:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
-    fontSize: 17px
-    fontWeight: 600
+    fontFamily: "Manrope, Segoe UI, system-ui, sans-serif"
+    fontSize: 15px
+    fontWeight: 800
     lineHeight: 1.3
   body:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontFamily: "Manrope, Segoe UI, system-ui, sans-serif"
     fontSize: 14px
     fontWeight: 400
-    lineHeight: 1.55
+    lineHeight: 1.5
   small:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
-    fontSize: 12.5px
+    fontFamily: "Manrope, Segoe UI, system-ui, sans-serif"
+    fontSize: 12px
     fontWeight: 400
     lineHeight: 1.5
   label:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontFamily: "Manrope, Segoe UI, system-ui, sans-serif"
     fontSize: 11px
-    fontWeight: 650
+    fontWeight: 700
     lineHeight: 1.2
-    letterSpacing: 0.07em
+  eyebrow:
+    fontSize: 10px
+    fontWeight: 800
+    letterSpacing: 0.14em
+    textTransform: uppercase
   mono:
-    fontFamily: "Cascadia Mono, Consolas, monospace"
-    fontSize: 12.5px
+    fontFamily: "DM Mono, Cascadia Mono, Consolas, monospace"
+    fontSize: 12px
     fontWeight: 400
+    fontVariantNumeric: tabular-nums
 rounded:
-  sm: 6px
-  md: 9px
-  lg: 14px
+  xs: 8px
+  sm: 9px
+  md: 10px
+  lg: 15px
+  xl: 18px
   full: 999px
 spacing:
   xs: 4px
@@ -69,75 +87,75 @@ spacing:
   xl: 32px
 components:
   sidebar:
+    width: 252px
     backgroundColor: "{colors.sidebar}"
-    padding: 20px
+    textColor: "{colors.on-dark}"
+  nav-item:
+    height: 43px
+    rounded: "{rounded.md}"
+    activeColor: "#E8FFFF"
+    activeIcon: "#48C7C0"
+  topbar:
+    height: 75px
+    backgroundColor: "rgba(249, 250, 247, 0.85)"
+    blur: 8px
+  hero-card:
+    background: "radial-gradient(circle at 72% 30%, rgba(42,187,174,.38), transparent 28%), linear-gradient(122deg, #0d4a56, #096b77 53%, #0c7e87)"
+    textColor: "#FFFFFF"
+    rounded: "{rounded.xl}"
+    minHeight: 226px
   card:
     backgroundColor: "{colors.card}"
+    border: "1px solid {colors.line}"
     rounded: "{rounded.lg}"
-    padding: 20px
+    padding: 22px 24px
+    shadow: "0 3px 10px rgba(31, 60, 60, 0.02)"
+  stat-card:
+    minHeight: 144px
+    rounded: "{rounded.lg}"
+    iconRounded: full
+    iconTints: "{colors.tint-blue} / {colors.tint-teal} / {colors.tint-violet} / {colors.tint-green}"
   button-primary:
     backgroundColor: "{colors.primary}"
-    textColor: "#FFFFFF"
+    textColor: "#EFFFFF"
+    shadow: "0 8px 18px rgba(12, 126, 135, 0.16)"
     rounded: "{rounded.md}"
-    height: 34px
----
+  button-secondary:
+    backgroundColor: "#FFFFFF"
+    border: "1px solid #DCE3E0"
+    textColor: "#44555B"
+    rounded: "{rounded.md}"
+  pill:
+    rounded: "{rounded.full}"
+    fontSize: 9px
+    fontWeight: 800
+    textTransform: uppercase
+  table:
+    headerSize: 9.5px
+    headerColor: "{colors.ink-faint}"
+    headerTransform: uppercase
+    rowBorder: "{colors.line-soft}"
+  input:
+    height: 36px
+    rounded: "{rounded.sm}"
+    border: "1px solid {colors.line}"
+    focusRing: "rgba(8, 127, 140, 0.14)"
 
-# SIA Console
+## Rationale
 
-## Overview
-
-Quem usa este console é **operador de automação**, não desenvolvedor. A interface existe para
-transformar um catálogo de plugins em telas executáveis e um histórico em respostas compreensíveis.
-
-Tom: calmo, técnico, sem drama. Papel quente, uma única cor de ação (verde-petróleo) e uma barra
-lateral escura que dá contraste e hierarquia. Nada de gradiente decorativo, glassmorphism ou
-animação que não comunique estado.
-
-## Colors
-
-- **Sidebar (#101519)** — âncora de contraste; itens em cinza-claro, ativo com barra de 2px em
-  `#3D9D97` e fundo `#16333A`. É o que separa "estrutura" de "conteúdo".
-- **Primary (#0E5A5E)** — só para ação: botão primário, link, foco. Nunca em decoração.
-- **Paper (#F6F5F1)** e **Card (#FFFFFF)** — superfícies; **Sunken (#EEECE6)** para pílulas neutras.
-- **Line (#E4E0D7)** — divisores de 1px no lugar de sombra.
-- **Success / Warning / Danger** — apenas estado: `SUCCESS`, `RUNNING`/`FAILURE`, erro de formulário.
-
-## Typography
-
-Uma família sem serifa em todo o texto; monoespaçada só para **ids, caminhos, datas e log**. Rótulos
-em caixa alta com `letter-spacing` de 0.07em. Três pesos por tela, no máximo: 400, 600 e 650.
-
-## Layout
-
-Barra lateral fixa de 248px. Conteúdo em coluna de até 1200px, `padding` de 32px, `gap` de 18px
-entre seções. Grades de cartões com mínimo de 320px. Em telas estreitas a barra vira topo e as
-grades viram uma coluna.
-
-## Elevation & Depth
-
-Cartões têm sombra de 1px e borda; no hover sobem 1px com sombra de 26px. Diálogo e drawer usam a
-sombra forte (80px) com fundo escurecido a 36%. Nenhum outro elemento tem sombra.
-
-## Shapes
-
-Cantos de 9px em controles, 14px em cartões e pílulas totalmente arredondadas. A mesma linguagem em
-toda a tela — nunca canto vivo convivendo com arredondado.
-
-## Components
-
-- **Faixa de indicadores**: um cartão com quatro células separadas por linha; rótulo 11px, valor 26px.
-- **Cartão de plugin**: nome + versão em mono, descrição, operações em uma linha, rodapé separado
-  por linha com último status e o convite "Abrir painel →". O cartão inteiro é clicável.
-- **Pílula de status**: fundo suave da cor + texto forte, 10.5px, caixa alta, `nowrap`.
-- **Tabela**: cabeçalho 10.5px caixa alta, linhas de 1px, hover em `#FBFAF7`, ações à direita.
-- **Lista**: linhas com divisor de 1px dentro do cartão (usada em Fluxos), sem cartão dentro de cartão.
-- **Painel de plugin**: moldura do console com cabeçalho de 1 linha; o conteúdo é do plugin.
-
-## Do's and Don'ts
-
-- Do mostrar **um cartão por plugin**: as operações vivem dentro do painel, não espalhadas.
-- Do usar a sidebar escura para separar estrutura de conteúdo; não repita a cor no conteúdo.
-- Do preferir uma linha de texto a um bloco quando a informação é secundária.
-- Don't usar `primary` para duas ações concorrentes na mesma tela.
-- Don't exibir valor de parâmetro sensível — o Core já não devolve, a UI não deve pedir.
-- Don't empilhar cartão dentro de cartão: use lista com divisores.
+- **Uma família tipográfica**: Manrope para UI (400–800, variável, embutida em `/fonts` com
+  `font-display: swap`) e DM Mono para ids, durações, contadores e log — números tabulares.
+- **Um acento só**: teal `#0C7E87` para a ação primária e estados ativos; os ícones de estatística
+  usam quatro tintas (azul, teal, violeta, verde) como no prototipo, sem novos matizes.
+- **Hierarquia de superfícies**: canvas `#F6F7F4`, cartão branco com borda `#E2E6E3`, sidebar
+  `#112025` com itens em `#8D9A9F` e ativo em `#E8FFFF` com ícone `#48C7C0`.
+- **Radii em uma escala só**: controles 8–10px, cartões 15px, hero 18px, pills 999px.
+- **Painel com roteiro visual**: hero em gradiente teal (com orbitas decorativas), 4 cartões de
+  estatística com ícones em disco colorido, atividade recente, "Próximos passos" com progresso real
+  e "Saúde do core".
+- **Nada de dados falsos**: os valores dos cartões vêm do daemon (taxa de sucesso real das últimas
+  100 execuções); tendências decorativas do prototipo que não têm fonte de dados ficaram de fora.
+- **Fontes embutidas, nunca de CDN**: o console continua offline-capável — Google Fonts só foi a
+  fonte dos arquivos `.woff2` vendidos em `sia-server/src/main/resources/web/fonts/`.
+- **Acessibilidade preservada**: foco visível, `aria-live` no toast, `prefers-reduced-motion`,
+  contraste AA nos textos sobre o hero e na sidebar.

@@ -3,9 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#112025" />
     <title>SIA — Sistema Integrado de Automações</title>
-    <link rel="stylesheet" href="/styles.css?v=18" />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230E5A5E'/><path d='M9 21V11h3l4 6 4-6h3v10h-3v-5l-4 6-4-6v5z' fill='white'/></svg>" />
+    <link rel="stylesheet" href="/styles.css?v=19" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%230C7E87'/><path d='M9 21V11h3l4 6 4-6h3v10h-3v-5l-4 6-4-6v5z' fill='white'/></svg>" />
   </head>
   <body>
     <div id="login" class="login">
@@ -31,9 +32,18 @@
         <div class="sidebar-brand">
           <span class="brand-mark" aria-hidden="true">SIA</span>
           <div>
-            <div class="brand-name">Automações</div>
-            <div class="brand-caption">console</div>
+            <div class="brand-name">Automação</div>
+            <div class="brand-caption">Core de operações</div>
           </div>
+        </div>
+
+        <div class="workspace-switch">
+          <span class="workspace-avatar" aria-hidden="true">OP</span>
+          <span class="workspace-copy">
+            <strong>Operador local</strong>
+            <small>Workspace principal</small>
+          </span>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
         </div>
 
         <nav class="nav" aria-label="Navegação principal">
@@ -60,34 +70,62 @@
             Fluxos
           </a>
 
-          <p class="nav-label" style="padding-top: 16px">Administração</p>
+          <p class="nav-label">Administração</p>
           <a href="#/plugins" data-view="plugins">
             <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 1.8v3.1M8 11.1v3.1M1.8 8h3.1M11.1 8h3.1"/><circle cx="8" cy="8" r="2.6"/></svg>
             Plugins
           </a>
         </nav>
 
-        <div class="sidebar-card">
-          <div class="sidebar-status">
-            <span class="status-dot" id="conn-dot" aria-hidden="true"></span>
-            <span id="conn-label">conectando…</span>
+        <div class="sidebar-spacer"></div>
+
+        <div class="connection-card">
+          <span class="connection-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9.5 1.5 5 9h3.2l-1.7 5.5L11 7H7.8z"/></svg>
+          </span>
+          <div class="connection-copy">
+            <strong>Core conectado</strong>
+            <span><span class="status-dot" id="conn-dot" aria-hidden="true"></span><span id="conn-label">conectando…</span></span>
           </div>
-          <button class="link" id="logout" type="button">Sair</button>
+          <button class="connection-refresh" id="logout" type="button" aria-label="Sair" title="Sair">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3H3.5A1.5 1.5 0 0 0 2 4.5v7A1.5 1.5 0 0 0 3.5 13H6M10.5 3h2A1.5 1.5 0 0 1 14 4.5v7a1.5 1.5 0 0 1-1.5 1.5h-2M8 8.5H3M8 8.5 5.5 6M8 8.5l2.5-2.5"/></svg>
+          </button>
+        </div>
+
+        <div class="sidebar-footer">
+          <button class="link" id="logout-footer" type="button">Sair</button>
+          <span class="footer-version" id="footer-version">v1.0.0</span>
         </div>
       </aside>
 
       <main class="main">
         <header class="topbar">
-          <div>
-            <p class="eyebrow" id="view-eyebrow">Painel</p>
-            <h2 class="page-title" id="view-title">Visão geral</h2>
-            <p class="muted small" id="view-subtitle" style="margin-top: 6px"></p>
+          <div class="breadcrumbs">
+            <span>Workspace</span>
+            <span aria-hidden="true">/</span>
+            <strong id="crumb">Painel</strong>
           </div>
           <div class="topbar-actions">
-            <button class="btn btn-sm" id="refresh" type="button">Atualizar</button>
+            <button class="icon-button" id="refresh" type="button" aria-label="Atualizar" title="Atualizar">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M13.2 5.2a5.8 5.8 0 1 0 .4 5.9"/><path d="M13.4 2.2v3.4H10"/></svg>
+            </button>
+            <span class="profile-circle" aria-hidden="true">OP</span>
           </div>
         </header>
-        <section id="content" class="content" aria-live="polite"></section>
+
+        <section class="content-shell">
+          <div class="page-header">
+            <div>
+              <p class="eyebrow" id="view-eyebrow">Visão geral</p>
+              <h1 class="page-title" id="view-title">Tudo em fluxo.</h1>
+              <p class="muted small" id="view-subtitle" style="margin-top: 6px"></p>
+            </div>
+            <div class="page-actions">
+              <button class="btn btn-primary" id="view-action" type="button">Executar operação</button>
+            </div>
+          </div>
+          <section id="content" class="content" aria-live="polite"></section>
+        </section>
       </main>
     </div>
 
@@ -122,6 +160,6 @@
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="/app.js?v=18"></script>
+    <script src="/app.js?v=19"></script>
   </body>
 </html>

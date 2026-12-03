@@ -128,6 +128,35 @@
   }
 
   const dateTime = (iso) => (iso ? new Date(iso).toLocaleString("pt-BR") : "—");
+
+  /* icones em linha (16x16, traco 1.5, cor herdada) */
+  const ICONE_PULSO = '<path d="M2 8h3l2-4 3 8 2-4h2"/>';
+  const ICONE_PLUGIN = '<path d="M9.5 2.5v2h2.2a1.6 1.6 0 0 1 0 3.2H9.5V10a3.4 3.4 0 0 1-3.4 3.4H4.5v-2h1.6A1.4 1.4 0 0 0 7.5 10V7.7H5.3a1.6 1.6 0 0 1 0-3.2h2.2v-2z"/>';
+  const ICONE_CAMADAS = '<path d="M8 2 14 5.2 8 8.4 2 5.2z"/><path d="m2 8.4 6 3.2 6-3.2"/><path d="m2 11.6 6 3.2 6-3.2"/>';
+  const ICONE_VERIFICA = '<circle cx="8" cy="8" r="6.2"/><path d="m5.2 8.2 2 2 3.6-4"/>';
+  const ICONE_RELOGIO = '<circle cx="8" cy="8" r="6.2"/><path d="M8 4.6V8l2.4 1.6"/>';
+  const ICONE_RAIO = '<path d="M9.5 1.5 5 9h3.2l-1.7 5.5L11 7H7.8z"/>';
+  const ICONE_SETA = '<path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/>';
+
+  /** Cria um svg inline a partir do caminho interno. */
+  function icone(caminho) {
+    const envelope = document.createElement("span");
+    envelope.innerHTML =
+      "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\">" +
+      caminho +
+      "</svg>";
+    return /** @type {SVGElement} */ (envelope.firstElementChild);
+  }
+
+  /** "há 5 min", "há 3 h", "há 2 d" — para o hero do painel. */
+  function tempoAtras(iso) {
+    const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    if (min < 1) return "agora mesmo";
+    if (min < 60) return `há ${min} min`;
+    const horas = Math.round(min / 60);
+    if (horas < 24) return `há ${horas} h`;
+    return `há ${Math.round(horas / 24)} d`;
+  }
   const shortId = (id) => (id ? `${id.slice(0, 8)}…` : "—");
   const duration = (run) => {
     if (!run.startedAt) return "—";
@@ -185,12 +214,14 @@
     $("#login").hidden = true;
     $("#login").style.display = "none";
     $("#app").hidden = false;
-    $("#app").style.display = "grid";
+    $("#app").style.display = "flex";
     if (authMode === "none") {
       const logout = $("#logout");
       if (logout) logout.hidden = true;
+      const logoutFooter = $("#logout-footer");
+      if (logoutFooter) logoutFooter.hidden = true;
       const label = $("#conn-label");
-      if (label) label.textContent = "acesso local";
+      if (label) label.textContent = "acesso local · v" + (state.health ? state.health.version : "1.0.0");
     }
     aplicarHash();
   }
@@ -211,21 +242,24 @@
     }
   });
 
-  $("#logout").addEventListener("click", () => {
+  const encerrarSessao = () => {
     localStorage.removeItem(TOKEN_KEY);
     state.token = "";
     showLogin();
-  });
+  };
+  $("#logout").addEventListener("click", encerrarSessao);
+  const logoutFooter = $("#logout-footer");
+  if (logoutFooter) logoutFooter.addEventListener("click", encerrarSessao);
 
   /* ---------------- navegação ---------------- */
 
   const VIEWS = {
-    painel: { label: "Painel", title: "Visão geral", subtitle: "O que está acontecendo agora", render: renderPainel },
-    automacoes: { label: "Automações", title: "Plugins disponíveis", subtitle: "Cada plugin abre a própria tela", render: renderAutomacoes },
-    historico: { label: "Histórico", title: "Execuções", subtitle: "Quem executou, quando e com qual resultado", render: renderHistorico },
-    agendas: { label: "Agendas", title: "Execuções automáticas", subtitle: "O que roda sem ninguém apertar nada", render: renderAgendas },
-    workflows: { label: "Fluxos", title: "Fluxos de trabalho", subtitle: "Automações encadeadas em etapas", render: renderWorkflows },
-    plugins: { label: "Plugins", title: "Plugins instalados", subtitle: "Habilitar, desabilitar e remover", render: renderPlugins },
+    painel: { label: "Painel", eyebrow: "Visão geral", title: "Tudo em fluxo.", subtitle: "Seu core de automações está saudável. Acompanhe operações, instale novos plugins e mantenha o trabalho andando.", actionLabel: "Executar operação", actionGo: "automacoes", render: renderPainel },
+    automacoes: { label: "Automações", title: "Plugins disponíveis", subtitle: "Cada plugin abre a própria tela", actionLabel: "Gerenciar plugins", actionGo: "plugins", render: renderAutomacoes },
+    historico: { label: "Histórico", title: "Execuções", subtitle: "Quem executou, quando e com qual resultado", actionLabel: "Executar operação", actionGo: "automacoes", render: renderHistorico },
+    agendas: { label: "Agendas", title: "Execuções automáticas", subtitle: "O que roda sem ninguém apertar nada", actionLabel: "Executar operação", actionGo: "automacoes", render: renderAgendas },
+    workflows: { label: "Fluxos", title: "Fluxos de trabalho", subtitle: "Automações encadeadas em etapas", actionLabel: "Executar operação", actionGo: "automacoes", render: renderWorkflows },
+    plugins: { label: "Plugins", title: "Plugins instalados", subtitle: "Habilitar, desabilitar e remover", actionLabel: "Instalar plugin", render: renderPlugins },
   };
 
   /**
@@ -248,13 +282,34 @@
       };
     }
     const config = VIEWS[view];
-    $("#view-eyebrow").textContent = config.label;
+    $("#view-eyebrow").textContent = (config.eyebrow || config.label.toUpperCase()) + " · " + dataDeHoje();
     $("#view-title").textContent = config.title;
     $("#view-subtitle").textContent = config.subtitle || "";
+    const crumb = $("#crumb");
+    if (crumb) crumb.textContent = config.label;
+    const acao = $("#view-action");
+    if (acao) {
+      acao.textContent = config.actionLabel || "Executar operação";
+      acao.onclick =
+        view === "plugins"
+          ? () => {
+              const campo = $("#install-path");
+              if (campo) campo.focus();
+            }
+          : () => navigate(config.actionGo || "automacoes");
+    }
     $$(".nav a").forEach((link) => link.classList.toggle("active", link.dataset.view === view));
     loadConnection();
     config.render();
     agendarAtualizacao(view);
+  }
+
+  const MESES = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
+
+  /** "03 DEZ 2026" — o mesmo formato do eyebrow do prototipo. */
+  function dataDeHoje() {
+    const agora = new Date();
+    return `${String(agora.getDate()).padStart(2, "0")} ${MESES[agora.getMonth()]} ${agora.getFullYear()}`;
   }
 
   /** Enquanto o painel está aberto, recarrega os números a cada 15s (pausa se a aba está oculta). */
@@ -299,7 +354,9 @@
       );
       state.health = health;
       dot.className = "status-dot on";
-      label.textContent = health ? `Conectado · v${health.version}` : "conectado";
+      label.textContent = `Online · v${health.version}`;
+      const versao = $("#footer-version");
+      if (versao) versao.textContent = `v${health.version}`;
       atualizarBadgeDeFalhas(recentes || []);
     } catch {
       dot.className = "status-dot off";
@@ -311,68 +368,165 @@
 
   async function renderPainel() {
     const content = $("#content");
-    content.replaceChildren(skeleton(3));
+    content.replaceChildren(skeleton(4));
     try {
-      const [health, runs, plugins, recentes] = /** @type {[Health, Run[], Plugin[], Run[]]} */ (
+      const [health, plugins, ultimas] = /** @type {[Health, Plugin[], Run[]]} */ (
         await Promise.all([
           api("/api/health"),
-          api("/api/runs?limit=6"),
           api("/api/plugins"),
-          api("/api/runs?limit=30"),
+          api("/api/runs?limit=100"),
         ])
       );
-
-      const enabled = (plugins || []).filter((plugin) => plugin.state === "ENABLED").length;
-      const total = (plugins || []).length;
-      const failures = (runs || []).filter((run) => run.status !== "SUCCESS" && run.status !== "RUNNING");
-      const operacoes = (plugins || []).reduce((sum, plugin) => sum + (plugin.automations || []).length, 0);
-      atualizarBadgeDeFalhas(recentes || []);
+      const todas = ultimas || [];
+      const recentes = todas.slice(0, 6);
+      const habilitados = plugins.filter((plugin) => plugin.state === "ENABLED");
+      const operacoes = plugins.reduce((sum, plugin) => sum + (plugin.automations || []).length, 0);
+      const terminais = todas.filter((run) => run.status !== "RUNNING" && run.status !== "QUEUED");
+      const sucessos = terminais.filter((run) => run.status === "SUCCESS").length;
+      const taxa = terminais.length ? Math.round((100 * sucessos) / terminais.length) : null;
+      const ultima = todas[0];
+      const em30dias = todas.filter(
+        (run) => run.startedAt && Date.now() - new Date(run.startedAt).getTime() < 30 * 86400e3).length;
+      atualizarBadgeDeFalhas(todas);
 
       content.replaceChildren(
-        h("section", { class: "stats-band" },
-          statCell("Em andamento", health.running ?? 0, "execuções agora"),
-          statCell("Plugins ativos", `${enabled}/${total}`, "habilitados"),
-          statCell("Operações", operacoes, "no catálogo"),
-          statCell("Falhas recentes", failures.length, "últimas 6 execuções", () => {
-            state.historicoFiltro = { busca: "", status: "FAILURE", periodo: "TODOS" };
-            navigate("historico");
-          })),
+        /* hero */
+        h("section", { class: "hero-card" },
+          h("span", { class: "orbit-one", "aria-hidden": "true" }),
+          h("span", { class: "orbit-two", "aria-hidden": "true" }),
+          h("div", { class: "hero-content" },
+            h("span", { class: "hero-eyebrow" }, h("span", { class: "pulse" }), "Core conectado"),
+            h("h2", {}, "O trabalho pesado, ", h("br"), h("em", {}, "em piloto automático.")),
+            h("p", {}, "Seu catálogo tem tudo pronto para transformar rotinas manuais em operações confiáveis."),
+            h("div", { class: "hero-meta" },
+              h("span", {}, icone(ICONE_CAMADAS), `${habilitados.length} de ${plugins.length} plugins ativos`),
+              ultima
+                ? h("span", {}, icone(ICONE_RELOGIO), `última execução ${tempoAtras(ultima.startedAt)}`)
+                : null,
+              em30dias
+                ? h("span", {}, icone(ICONE_RAIO), `+${em30dias} execuções em 30 dias`)
+                : null)),
+          h("div", { class: "hero-actions" },
+            h("button", { class: "hero-link", type: "button", onclick: () => navigate("automacoes") },
+              "Ver catálogo", icone(ICONE_SETA)),
+            h("div", { class: "hero-orb", "aria-hidden": "true" },
+              h("span", {}, icone(ICONE_RAIO))))),
+
+        /* estatisticas */
+        h("section", { class: "stats-grid" },
+          statCard("blue", ICONE_PULSO, health.running ?? 0, "Em andamento", "execuções agora"),
+          statCard("teal", ICONE_PLUGIN, `${habilitados.length}/${plugins.length}`, "Plugins ativos", "instalados no core"),
+          statCard("violet", ICONE_CAMADAS, operacoes, "Operações", "disponíveis no catálogo"),
+          statCard("green", ICONE_VERIFICA, taxa === null ? "—" : `${taxa}%`, "Taxa de sucesso",
+            terminais.length ? `últimas ${terminais.length} execuções` : "nenhuma execução ainda",
+            () => {
+              state.historicoFiltro = { busca: "", status: "FAILURE", periodo: "TODOS" };
+              navigate("historico");
+            })),
+
+        /* atividade recente */
         h("section", { class: "card" },
           h("div", { class: "card-head" },
             h("div", {},
-              h("h3", { class: "title" }, "Últimas execuções"),
-              h("p", { class: "muted small", style: "margin-top: 2px" }, "Clique em detalhes para ver o resultado e o log")),
+              h("h3", { class: "title" }, "Atividade recente"),
+              h("p", { class: "muted small", style: "margin-top: 2px" }, "As últimas execuções do core")),
             h("div", { class: "row", style: "gap: 10px" },
               h("span", { class: "live" }, h("span", { class: "dot" }), "ao vivo"),
-              h("button", { class: "btn btn-sm", type: "button", onclick: () => navigate("automacoes") }, "Executar"))),
-          (runs || []).length === 0
+              h("button", { class: "btn btn-sm", type: "button", onclick: () => navigate("historico") }, "Ver histórico"))),
+          recentes.length === 0
             ? emptyState("Nenhuma execução ainda", "Abra Automações e execute um plugin.")
-            : runsTable(runs || [])),
-        health.failures && health.failures.length
-          ? h("section", { class: "card" },
-              h("h3", { class: "title" }, "Plugins que não carregaram"),
-              h("ul", { class: "muted small", style: "margin:10px 0 0;padding-left:18px" },
-                health.failures.map((failure) => h("li", {}, failure))))
-          : null,
-      );
+            : runsTable(recentes)),
+
+        /* proximos passos + saude */
+        h("div", { class: "side-grid" },
+          cartaoProximosPassos(plugins, habilitados, todas),
+          cartaoSaude(health, plugins, taxa)));
     } catch (error) {
       content.replaceChildren(emptyState("Não foi possível carregar", error.message));
     }
   }
 
-  function statCell(label, value, hint, onClick) {
-    const conteudo = [
-      h("span", { class: "stat-label" }, label),
-      h("span", { class: "stat-value" }, String(value)),
-      h("span", { class: "stat-hint" }, hint),
+  function statCard(tom, iconeSvg, valor, rotulo, legenda, onClick) {
+    const corpo = [
+      h("div", { class: "stat-top" },
+        h("span", { class: "stat-icon " + tom }, icone(iconeSvg)),
+        null),
+      h("span", { class: "stat-value" }, String(valor)),
+      h("span", { class: "stat-label" }, rotulo),
+      h("span", { class: "stat-caption" }, legenda),
     ];
-    if (!onClick) return h("div", { class: "stat-cell" }, ...conteudo);
+    if (!onClick) return h("article", { class: "stat-card" }, ...corpo);
     return h("button", {
-      class: "stat-cell stat-link",
+      class: "stat-card stat-link",
       type: "button",
-      title: `Ver ${label.toLowerCase()}`,
+      title: "Ver falhas recentes",
       onclick: onClick,
-    }, ...conteudo);
+    }, ...corpo);
+  }
+
+  /** "Próximos passos" — os três primeiros passos do core, com progresso real. */
+  function cartaoProximosPassos(plugins, habilitados, runs) {
+    const passos = [
+      { titulo: "Explore o catálogo", desc: "Conheça os plugins disponíveis", feito: plugins.length > 0, ir: () => navigate("automacoes") },
+      { titulo: "Configure um plugin", desc: "Adicione suas credenciais e preferências", feito: habilitados.length > 0, ir: () => navigate("plugins") },
+      { titulo: "Execute sua primeira operação", desc: "Veja o resultado em tempo real", feito: runs.length > 0, ir: () => navigate("automacoes") },
+    ];
+    const feitos = passos.filter((passo) => passo.feito).length;
+
+    const abrirPainel = async () => {
+      try {
+        const automations = /** @type {Automation[]} */ (await api("/api/automations"));
+        const plugin = habilitados[0];
+        const automation = automations.find((item) => (plugin.automations || []).includes(item.id));
+        if (plugin && automation) openPluginPanel(plugin, automation);
+        else navigate("automacoes");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    };
+
+    return h("section", { class: "card" },
+      h("p", { class: "eyebrow" }, "Comece por aqui"),
+      h("div", { class: "row", style: "justify-content: space-between; margin-top: 6px" },
+        h("h3", { class: "title" }, "Próximos passos"),
+        h("span", { class: "card-count" }, `${feitos}/3`)),
+      h("p", { class: "muted small", style: "margin-top: 6px" },
+        "Deixe seu core pronto para rodar automações de ponta a ponta."),
+      h("ol", { class: "steps" },
+        passos.map((passo, indice) =>
+          h("li", { class: "step" + (passo.feito ? " done" : "") },
+            h("button", { class: "step-main", type: "button", onclick: passo.ir },
+              h("span", { class: "step-dot", "aria-hidden": "true" }, passo.feito ? icone(ICONE_VERIFICA) : String(indice + 1)),
+              h("span", {},
+                h("strong", {}, passo.titulo),
+                h("span", { class: "muted small" }, passo.desc)),
+              passo.feito ? h("span", { class: "pill pill-success" }, "Concluído") : null)))),
+      habilitados.length
+        ? h("div", { class: "step-cta" },
+            h("div", {},
+              h("strong", {}, "Uma operação esperando por você"),
+              h("span", { class: "muted small" }, `O plugin ${habilitados[0].name} está configurado e pronto para executar.`)),
+            h("button", { class: "btn btn-sm btn-primary", type: "button", onclick: abrirPainel }, "Abrir painel"))
+        : null);
+  }
+
+  /** "Saúde do core" — status do daemon, plugins e taxa de sucesso. */
+  function cartaoSaude(health, plugins, taxa) {
+    const avisos = (health.failures || []).length;
+    return h("section", { class: "card" },
+      h("p", { class: "eyebrow" }, "Saúde do core"),
+      h("div", { class: "row", style: "justify-content: space-between; margin-top: 6px" },
+        h("h3", { class: "title" }, avisos ? "Precisa de atenção" : "Excelente"),
+        h("span", { class: "live" }, h("span", { class: "dot" }), "verificado agora")),
+      h("dl", { class: "kv", style: "margin-top: 14px" },
+        dt("Versão"), dd("v" + health.version),
+        dt("Plugins"), dd(`${plugins.filter((plugin) => plugin.state === "ENABLED").length} ativos de ${plugins.length}`),
+        dt("Taxa de sucesso"), dd(taxa === null ? "—" : `${taxa}%`),
+        dt("Em andamento"), dd(String(health.running ?? 0))),
+      avisos
+        ? h("ul", { class: "avisos" },
+            health.failures.map((falha) => h("li", {}, h("span", { class: "pill pill-danger" }, "Falha"), h("span", {}, falha))))
+        : null);
   }
 
   /**
