@@ -86,6 +86,12 @@ public final class ManifestValidator {
       throw new InvalidPluginException(
           "ui.entry", "'" + entry + "' nao aceita query nem fragmento");
     }
+    String fit = manifest.ui().fit();
+    if (!"area".equals(fit) && !"content".equals(fit)) {
+      throw new InvalidPluginException(
+          "ui.fit",
+          "use area (preenche a tela e rola por dentro) ou content (cresce com o conteudo)");
+    }
   }
 
   private void validateIdentity(PluginManifest manifest) throws InvalidPluginException {

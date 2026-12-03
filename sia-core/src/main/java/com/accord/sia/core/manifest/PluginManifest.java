@@ -116,14 +116,17 @@ public record PluginManifest(
    * ui}, o console abre a pagina do plugin em um painel isolado e fala com ela por mensagens.
    *
    * @param entry caminho do HTML dentro do pacote (ex.: {@code ui/panel.html})
-   * @param width largura inicial do painel
-   * @param height altura inicial do painel
+   * @param width largura sugerida (informativa; a pagina usa a largura toda do console)
+   * @param height altura sugerida (informativa; ver {@code fit})
+   * @param fit como o painel ocupa a area: {@code area} (preenche a tela e rola por dentro, o
+   *     padrao) ou {@code content} (cresce com o conteudo e a pagina rola)
    */
-  public record Ui(String entry, Integer width, Integer height) {
+  public record Ui(String entry, Integer width, Integer height, String fit) {
 
     public Ui {
       width = width == null || width < 320 || width > 2000 ? 560 : width;
       height = height == null || height < 240 || height > 2000 ? 460 : height;
+      fit = fit == null || fit.isBlank() ? "area" : fit.trim().toLowerCase(java.util.Locale.ROOT);
     }
   }
 }

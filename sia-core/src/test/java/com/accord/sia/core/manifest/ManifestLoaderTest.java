@@ -46,6 +46,31 @@ class ManifestLoaderTest {
       """;
 
   @Test
+  void uiFitPadraoEhAreaEAceitaContent() throws Exception {
+    PluginManifest padrao = loader.parse(JAVA_MANIFEST);
+
+    assertThat(padrao.ui().fit()).isEqualTo("area");
+    assertThat(
+            loader
+                .parse(
+                    JAVA_MANIFEST.replace(
+                        "entry: ui/panel.html", "entry: ui/panel.html\n  fit: content"))
+                .ui()
+                .fit())
+        .isEqualTo("content");
+  }
+
+  @Test
+  void rejeitaUiFitDesconhecido() {
+    assertThatThrownBy(() ->
+            loader.parse(
+                JAVA_MANIFEST.replace(
+                    "entry: ui/panel.html", "entry: ui/panel.html\n  fit: estranho")))
+        .isInstanceOf(InvalidPluginException.class)
+        .hasMessageContaining("ui.fit");
+  }
+
+  @Test
   void aceitaManifestoJava() throws InvalidPluginException {
     PluginManifest manifest = loader.parse(JAVA_MANIFEST);
 

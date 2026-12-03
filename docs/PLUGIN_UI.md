@@ -40,16 +40,28 @@ ui: obrigatorio: declare ui.entry com a pagina do plugin (ex.: ui/panel.html)
 id: meu-plugin
 kind: java
 ui:
-  entry: ui/panel.html   # caminho relativo dentro do pacote
-  width: 560             # opcional (320–2000)
-  height: 460            # opcional (240–2000)
+  entry: ui/panel.html   # caminho relativo dentro do pacote (obrigatório)
+  width: 560             # opcional, informativo (a página usa a largura toda)
+  height: 460            # opcional, informativo (ver fit)
+  fit: area              # area (padrão) | content
 ```
+
+`ui.fit` decide como o painel ocupa a área do console:
+
+- **`area`** (padrão) — o painel preenche a tela disponível e **rola por dentro**. Uma barra só, a do
+  painel. É o modo certo para telas que já se organizam em altura cheia (abas, listas, painéis).
+- **`content`** — o painel **cresce com o conteúdo** e a **página** rola. Precisa incluir
+  `/panel-client.js` (ver abaixo). É o modo certo para formulários e páginas de documento.
+
+Em nenhum dos dois existe barra dupla, e nada é cortado: se a janela for curta demais para o
+cabeçalho + painel, o console deixa a página rolar e o painel recebe altura útil.
 
 Regras validadas no carregamento:
 
 - `entry` é **relativo**, com `/`, terminando em `.html`;
 - nada de `..`, caminho absoluto, `:` (drive), query ou fragmento;
 - o arquivo tem de existir dentro do pacote (JAR do plugin ou pasta do plugin `kind: process`);
+- `fit` só aceita `area` ou `content`;
 - o plugin só serve arquivos da pasta declarada (`ui/` no exemplo). Pedir `plugin.yml` ou
   `../qualquer` é recusado com 400 antes de tocar no disco.
 
@@ -86,12 +98,12 @@ do console, sem `top.location`, sem cookie. A conversa é só por mensagens.
 
 ## Ocupar a área de conteúdo (sem cortar, sem barra dupla)
 
-O painel **não é um pop-up**: ele é o conteúdo da página do plugin. O Core entrega a largura toda e
-uma altura inicial; o painel informa a altura real do próprio conteúdo e a página do SIA passa a
-rolar junto. Resultado: uma barra só e nada cortado, em qualquer tamanho de janela. Sem o cliente
-(plugins antigos), o Core preenche a área disponível e trava a página: também uma barra só.
+O painel **não é um pop-up**: ele é o conteúdo da página do plugin. Com `ui.fit: content`, o painel
+informa a altura real do próprio conteúdo e a página rola junto. Com `ui.fit: area` (padrão), o
+painel preenche a área disponível e rola por dentro. Em qualquer dos dois: uma barra só e nada
+cortado.
 
-Inclua o cliente do Core — ele cuida da altura e dos eventos:
+Inclua o cliente do Core — ele cuida da altura (só age no modo `content`) e dos eventos:
 
 ```html
 <script src="/panel-client.js"></script>

@@ -1006,7 +1006,10 @@
     state.panel = { plugin, frame, automation };
     document.body.style.overflow = "";
 
-    // o painel e conteudo da pagina: cresce, e a pagina rola. Nada de travar a tela
+    // quem decide e o manifesto: area (preenche e rola por dentro) ou content (cresce, pagina rola)
+    const modo = plugin.ui && plugin.ui.fit === "content" ? "content" : "area";
+    const tela = $(".plugin-screen");
+    if (tela) tela.dataset.modo = modo;
     window.scrollTo({ top: 0 });
     ajustarAlturaDaTela();
 
@@ -1024,6 +1027,7 @@
       sendToPanel({
         type: "sia:init",
         plugin: { id: plugin.id, name: plugin.name, version: plugin.version },
+        fit: modo,
         automation,
         automations,
       });
@@ -1040,7 +1044,12 @@
   function ajustarAlturaDaTela() {
     const tela = $(".plugin-screen");
     if (!tela) return;
-    if (tela.dataset.alturaFixa) return;
+    if (tela.dataset.modo === "content") {
+      // cresce com o conteudo: altura inicial de reserva ate o painel informar
+      if (!tela.dataset.alturaFixa) tela.style.height = "480px";
+      document.body.classList.remove("painel-cheio");
+      return;
+    }
 
     const livre = window.innerHeight - tela.getBoundingClientRect().top - 16;
     if (livre >= 300) {
@@ -1052,13 +1061,15 @@
     tela.style.height = Math.max(360, Math.round(window.innerHeight * 0.6)) + "px";
   }
 
-  /** O plugin informou a altura: a partir daqui quem rola e a pagina. */
+  /** O plugin informou a altura (modo content): a partir daqui quem rola e a pagina. */
   function usarAlturaDoConteudo(altura) {
     const tela = $(".plugin-screen");
-    if (!tela) return;
+    if (!tela || tela.dataset.modo !== "content") return;
     tela.dataset.alturaFixa = "1";
-    tela.style.height = Math.max(320, Math.round(altura)) + "px";
+    // 1px de folga: arredondamento sub-pixel criava uma barra interna fantasma
+    tela.style.height = Math.max(320, Math.round(altura) + 1) + "px";
     document.body.classList.remove("painel-cheio");
+    sendToPanel({ type: "sia:fit" });
   }
 
   function liberarTelaCheia() {

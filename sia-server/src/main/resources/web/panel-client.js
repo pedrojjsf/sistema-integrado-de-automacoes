@@ -13,6 +13,8 @@
 (function () {
   var ultimaAltura = 0;
   var agendado = false;
+  // so reporta altura quando o manifesto declara ui.fit: content (o Core avisa no sia:init)
+  var modoContent = false;
 
   function alturaDoConteudo() {
     var html = document.documentElement;
@@ -25,8 +27,9 @@
   }
 
   function reportar() {
+    if (!modoContent) return;
     var altura = Math.ceil(alturaDoConteudo());
-    if (!altura || Math.abs(altura - ultimaAltura) < 8) return;
+    if (!altura || altura === ultimaAltura) return;
     ultimaAltura = altura;
     parent.postMessage({ type: "sia:height", height: altura }, "*");
   }
@@ -61,6 +64,16 @@
   addEventListener("message", function (evento) {
     var mensagem = evento.data || {};
     if (typeof mensagem.type !== "string" || mensagem.type.indexOf("sia:") !== 0) return;
+    if (mensagem.type === "sia:init" && mensagem.fit) {
+      modoContent = mensagem.fit === "content";
+      ultimaAltura = 0;
+      agendar();
+    }
+    // o console pediu para conferir a altura depois de aplicar (evita sobra de 1-2px)
+    if (mensagem.type === "sia:fit") {
+      ultimaAltura = 0;
+      agendar();
+    }
     document.dispatchEvent(new CustomEvent(mensagem.type, { detail: mensagem }));
   });
 

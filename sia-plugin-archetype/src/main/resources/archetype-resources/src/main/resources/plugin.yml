@@ -10,4 +10,5 @@ ui:
   entry: ui/panel.html
   width: 560
   height: 460
+  fit: content
 permissions: []

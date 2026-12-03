@@ -349,7 +349,11 @@ public final class SiaServer implements AutoCloseable {
         "ui",
         ui == null
             ? null
-            : Map.of("entry", ui.entry(), "width", ui.width(), "height", ui.height()));
+            : Map.of(
+                "entry", ui.entry(),
+                "width", ui.width(),
+                "height", ui.height(),
+                "fit", ui.fit()));
     return view;
   }
 
