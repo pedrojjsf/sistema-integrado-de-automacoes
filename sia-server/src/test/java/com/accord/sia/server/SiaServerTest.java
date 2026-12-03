@@ -96,16 +96,18 @@ class SiaServerTest {
   }
 
   @Test
-  void painelDoPluginOcupaAUmaBarraDeRolagem() throws Exception {
-    // contrato do painel: o Core entrega a altura e nao cria uma segunda barra de rolagem
+  void painelDoPluginCresceComOConteudoSemCortar() throws Exception {
+    // contrato: painel preenche a area (sem cortar) e, quando o plugin informa sia:height,
+    // a pagina passa a rolar — nos dois casos uma barra so
     HttpResponse<String> script = get("/app.js", "admin-token");
-    HttpResponse<String> css = get("/styles.css", "admin-token");
+    HttpResponse<String> cliente = get("/panel-client.js", "admin-token");
 
     assertThat(script.body())
-        .contains("painel-cheio")
         .contains("sia:height")
-        .contains("ajustarAlturaDaTela");
-    assertThat(css.body()).contains("body.painel-cheio { overflow: hidden; }");
+        .contains("usarAlturaDoConteudo")
+        .contains("painel-cheio");
+    assertThat(cliente.statusCode()).isEqualTo(200);
+    assertThat(cliente.body()).contains("sia:height").contains("ResizeObserver");
   }
 
   @Test

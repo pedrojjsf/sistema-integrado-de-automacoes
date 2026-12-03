@@ -246,7 +246,7 @@ steps:
 - [ ] `shutdown()` idempotente, sem thread ou conexão vazando
 - [ ] `mvn verify` do plugin verde
 - [ ] `ui.entry` no manifesto e página testada em 520×460
-- [ ] painel ocupa a área de conteúdo: `height: 100%` e rolagem por dentro (uma barra só)
+- [ ] painel inclui `/panel-client.js` e cresce como conteúdo (a página rola, nada é cortado)
 
 ---
 
@@ -269,10 +269,9 @@ parent.postMessage({ type: "sia:execute", automation: "meu-plugin.rodar", params
 addEventListener("message", (e) => { if (e.data.type === "sia:result") mostrar(e.data.outputs); });
 ```
 
-O painel **ocupa a área de conteúdo** da página do plugin (não é pop-up): o Core entrega a altura
-livre da tela e não cria barra de rolagem própria, então a sua página deve usar `height: 100%` e
-rolar por dentro — ou reportar `sia:height` para crescer junto com a página. Regra completa e
-exemplo em [PLUGIN_UI.md](PLUGIN_UI.md#ocupar-a-área-de-conteúdo-uma-barra-de-rolagem-só).
+O painel **é o conteúdo** da página do plugin (não é pop-up): inclua `<script src="/panel-client.js"></script>`
+e o Core ajusta a altura sozinho — o painel cresce e a página rola, sem cortar e sem barra dupla.
+Regra completa e exemplo em [PLUGIN_UI.md](PLUGIN_UI.md#ocupar-a-área-de-conteúdo-sem-cortar-sem-barra-dupla).
 
 O resultado chega **com valores** (execução `wait=true`), mas o histórico continua guardando apenas as
 chaves. Guia completo do painel e do protocolo: [PLUGIN_UI.md](PLUGIN_UI.md).

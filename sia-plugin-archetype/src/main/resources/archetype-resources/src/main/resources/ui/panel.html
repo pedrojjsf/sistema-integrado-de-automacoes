@@ -3,12 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <title>${pluginId} — painel</title>
+    <script src="/panel-client.js"></script>
     <style>
       :root { --ink: #171a1f; --soft: #4c525c; --line: #e2ded6; --primary: #0e5a5e; }
       * { box-sizing: border-box; }
-      /* o painel ocupa a area de conteudo: height 100% e a rolagem por dentro (uma barra so) */
-      html, body { height: 100%; }
-      body { margin: 0; padding: 18px; overflow-y: auto; font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); background: #fff; }
+      /* o painel e conteudo da pagina: deixa o conteudo definir a altura (o Core ajusta) */
+      body { margin: 0; padding: 18px; font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); background: #fff; }
       h1 { font-size: 15px; margin: 0 0 4px; }
       p { margin: 0 0 16px; color: var(--soft); font-size: 12.5px; }
       label { display: grid; gap: 5px; margin-bottom: 12px; }

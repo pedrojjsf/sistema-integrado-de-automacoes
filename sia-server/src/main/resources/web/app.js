@@ -1006,8 +1006,8 @@
     state.panel = { plugin, frame, automation };
     document.body.style.overflow = "";
 
-    // o painel ocupa a area de conteudo: o console nao adiciona uma segunda barra de rolagem
-    document.body.classList.add("painel-cheio");
+    // o painel e conteudo da pagina: cresce, e a pagina rola. Nada de travar a tela
+    window.scrollTo({ top: 0 });
     ajustarAlturaDaTela();
 
     // o painel recebe todas as automacoes do plugin para montar a propria tela
@@ -1032,15 +1032,33 @@
   }
 
   /**
-   * A area do plugin tem exatamente a altura livre da tela, para existir uma unica barra de
-   * rolagem (a do plugin). Plugins que preferem crescer com o conteudo podem mandar
-   * `sia:height` e ai a pagina passa a rolar.
+   * Sem altura informada pelo plugin, o painel preenche a area livre e a pagina nao rola (a barra
+   * e a do plugin). Quando ele informa `sia:height` (via /panel-client.js), a pagina passa a rolar
+   * e o painel cresce. Se a janela for curta demais para caber o cabecalho + painel, a pagina
+   * volta a rolar e o painel recebe uma altura util — nada fica cortado.
    */
   function ajustarAlturaDaTela() {
     const tela = $(".plugin-screen");
-    if (!tela || tela.dataset.alturaFixa) return;
-    const topo = tela.getBoundingClientRect().top;
-    tela.style.height = Math.max(320, Math.round(window.innerHeight - topo - 16)) + "px";
+    if (!tela) return;
+    if (tela.dataset.alturaFixa) return;
+
+    const livre = window.innerHeight - tela.getBoundingClientRect().top - 16;
+    if (livre >= 300) {
+      tela.style.height = "";
+      document.body.classList.add("painel-cheio");
+      return;
+    }
+    document.body.classList.remove("painel-cheio");
+    tela.style.height = Math.max(360, Math.round(window.innerHeight * 0.6)) + "px";
+  }
+
+  /** O plugin informou a altura: a partir daqui quem rola e a pagina. */
+  function usarAlturaDoConteudo(altura) {
+    const tela = $(".plugin-screen");
+    if (!tela) return;
+    tela.dataset.alturaFixa = "1";
+    tela.style.height = Math.max(320, Math.round(altura)) + "px";
+    document.body.classList.remove("painel-cheio");
   }
 
   function liberarTelaCheia() {
@@ -1098,14 +1116,9 @@
       case "sia:log":
         break; // o log oficial é o do Core
       case "sia:height":
-        // extensao opcional: o plugin prefere crescer com o conteudo e deixar a pagina rolar
+        // o painel informa a altura do proprio conteudo (via /panel-client.js); a pagina rola
         if (typeof message.height === "number" && message.height > 0) {
-          const tela = $(".plugin-screen");
-          if (tela) {
-            tela.dataset.alturaFixa = "1";
-            tela.style.height = Math.max(320, Math.round(message.height)) + "px";
-          }
-          liberarTelaCheia();
+          usarAlturaDoConteudo(message.height);
         }
         break;
       case "sia:close":
