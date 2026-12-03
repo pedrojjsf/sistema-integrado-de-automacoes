@@ -72,6 +72,21 @@ const clicked = await cdp.send("Runtime.evaluate", {
 });
 console.log("clique:", clicked.result.value);
 
+await sleep(2500);
+
+// o cartao abre a pagina do plugin; a tela do plugin abre em "Executar operacao"
+const executou = await cdp.send("Runtime.evaluate", {
+  expression: `(() => {
+    const botao = [...document.querySelectorAll("button")]
+      .find((b) => b.textContent.trim() === "Executar operação" && b.offsetParent !== null);
+    if (!botao) return "botao-nao-encontrado";
+    botao.click();
+    return "executou";
+  })()`,
+  returnByValue: true,
+});
+console.log("acao:", executou.result.value);
+
 await sleep(3000);
 
 const frame = await cdp.send("Runtime.evaluate", {

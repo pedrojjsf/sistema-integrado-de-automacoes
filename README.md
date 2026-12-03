@@ -74,6 +74,7 @@ por mensagens — o resultado volta com valores, mas o histórico continua guard
 
 ![Painel](docs/screenshots/painel.png)
 ![Automações](docs/screenshots/automacoes.png)
+![Página do plugin](docs/screenshots/plugin-page.png)
 ![Painel do plugin](docs/screenshots/plugin-panel.png)
 ![Plugins](docs/screenshots/plugins.png)
 

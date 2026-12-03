@@ -281,6 +281,8 @@
         periodo: params.periodo || "TODOS",
       };
     }
+    const cabecalhoPagina = /** @type {HTMLElement | null} */ (document.querySelector(".page-header"));
+    if (cabecalhoPagina) cabecalhoPagina.hidden = false;
     const config = VIEWS[view];
     $("#view-eyebrow").textContent = (config.eyebrow || config.label.toUpperCase()) + " · " + dataDeHoje();
     $("#view-title").textContent = config.title;
@@ -329,6 +331,10 @@
     if (!cru) return navigate("painel");
     const [view, query] = cru.split("?");
     const params = Object.fromEntries(new URLSearchParams(query || ""));
+    if (view.startsWith("plugin/")) {
+      const id = decodeURIComponent(view.slice("plugin/".length));
+      if (id) return abrirPlugin(id, params.tab || "visao");
+    }
     if (view === "historico" && Object.keys(params).length) {
       state.historicoFiltro = {
         busca: params.busca || "",
@@ -344,6 +350,8 @@
   });
 
   $("#refresh").addEventListener("click", () => navigate(state.view));
+  const viewRefresh = $("#view-refresh");
+  if (viewRefresh) viewRefresh.addEventListener("click", () => navigate(state.view));
 
   async function loadConnection() {
     const dot = $("#conn-dot");
@@ -385,8 +393,6 @@
       const sucessos = terminais.filter((run) => run.status === "SUCCESS").length;
       const taxa = terminais.length ? Math.round((100 * sucessos) / terminais.length) : null;
       const ultima = todas[0];
-      const em30dias = todas.filter(
-        (run) => run.startedAt && Date.now() - new Date(run.startedAt).getTime() < 30 * 86400e3).length;
       atualizarBadgeDeFalhas(todas);
 
       content.replaceChildren(
@@ -402,15 +408,12 @@
               h("span", {}, icone(ICONE_CAMADAS), `${habilitados.length} de ${plugins.length} plugins ativos`),
               ultima
                 ? h("span", {}, icone(ICONE_RELOGIO), `última execução ${tempoAtras(ultima.startedAt)}`)
-                : null,
-              em30dias
-                ? h("span", {}, icone(ICONE_RAIO), `+${em30dias} execuções em 30 dias`)
                 : null)),
           h("div", { class: "hero-actions" },
             h("button", { class: "hero-link", type: "button", onclick: () => navigate("automacoes") },
-              "Ver catálogo", icone(ICONE_SETA)),
-            h("div", { class: "hero-orb", "aria-hidden": "true" },
-              h("span", {}, icone(ICONE_RAIO))))),
+              "Ver catálogo", icone(ICONE_SETA))),
+          h("div", { class: "hero-orb", "aria-hidden": "true" },
+            h("span", {}, icone(ICONE_RAIO)))),
 
         /* estatisticas */
         h("section", { class: "stats-grid" },
@@ -478,8 +481,10 @@
         const automations = /** @type {Automation[]} */ (await api("/api/automations"));
         const plugin = habilitados[0];
         const automation = automations.find((item) => (plugin.automations || []).includes(item.id));
-        if (plugin && automation) openPluginPanel(plugin, automation);
-        else navigate("automacoes");
+        if (plugin && automation) {
+          await abrirPlugin(plugin.id);
+          openPluginPanel(plugin, automation);
+        } else navigate("automacoes");
       } catch (error) {
         toast(error.message, "error");
       }
@@ -639,7 +644,7 @@
     const partes = operations.map((id) => id.split(".").pop());
 
     const abrir = () => {
-      if (!disabled) openPluginPanel(plugin, null);
+      if (!disabled) abrirPlugin(plugin.id);
     };
 
     return h("article", {
@@ -669,6 +674,214 @@
               h("span", { class: "faint small" }, dateTime(ultima.startedAt)))
           : h("span", { class: "faint small" }, disabled ? "desabilitado" : "nunca executado"),
         h("span", { class: "link-btn" }, disabled ? "indisponível" : "Abrir painel →")));
+  }
+
+  /* ---------------- página do plugin ---------------- */
+
+  /**
+   * Abre a página do plugin (breadcrumb + cabeçalho + abas), como no protótipo.
+   * A tela do plugin continua sendo a dele: "Executar operação" abre a moldura com o painel.
+   */
+  async function abrirPlugin(id, aba) {
+    state.view = "plugin";
+    const sufixo = aba && aba !== "visao" ? `?tab=${aba}` : "";
+    const hash = `#/plugin/${encodeURIComponent(id)}${sufixo}`;
+    if (location.hash !== hash) history.pushState(null, "", hash);
+    const cabecalho = /** @type {HTMLElement | null} */ (document.querySelector(".page-header"));
+    if (cabecalho) cabecalho.hidden = true;
+    $$(".nav a").forEach((link) => link.classList.toggle("active", link.dataset.view === "automacoes"));
+    await renderPluginPage(id, aba || "visao");
+  }
+
+  /** @param {string} pluginId @param {string} aba */
+  async function renderPluginPage(pluginId, aba) {
+    const content = $("#content");
+    content.replaceChildren(skeleton(4));
+    try {
+      const [plugins, automations, runs] = /** @type {[Plugin[], Automation[], Run[]]} */ (
+        await Promise.all([api("/api/plugins"), api("/api/automations"), api("/api/runs?limit=100")])
+      );
+      const plugin = plugins.find((item) => item.id === pluginId);
+      if (!plugin) {
+        content.replaceChildren(
+          h("button", { class: "back-link", type: "button", onclick: () => navigate("automacoes") }, "← Voltar para automações"),
+          emptyState("Plugin não encontrado", "Ele pode ter sido removido ou desabilitado."));
+        return;
+      }
+      const crumb = $("#crumb");
+      if (crumb) crumb.textContent = plugin.name;
+
+      const minhas = (plugin.automations || []);
+      const minhasAutomacoes = automations.filter((item) => minhas.includes(String(item.id)));
+      const meusRuns = runs.filter((run) => run.plugin === plugin.id);
+      const terminadas = meusRuns.filter((run) => TERMINAL.has(String(run.status)));
+      const falhas = terminadas.filter((run) => run.status === "FAILURE");
+      const taxa = terminadas.length ? Math.round((100 * (terminadas.length - falhas.length)) / terminadas.length) : null;
+      const tempoMedio = (() => {
+        const duracoes = meusRuns
+          .filter((run) => run.startedAt && run.finishedAt)
+          .map((run) => new Date(String(run.finishedAt)).getTime() - new Date(String(run.startedAt)).getTime());
+        if (!duracoes.length) return "—";
+        const media = duracoes.reduce((soma, valor) => soma + valor, 0) / duracoes.length;
+        return media < 1000 ? `${Math.round(media)} ms` : `${(media / 1000).toFixed(1)} s`;
+      })();
+      const ultima = meusRuns[0];
+      const iniciais = plugin.name.replace(/[^A-Za-zÀ-ÿ]/g, "").slice(0, 2);
+
+      /** @type {Array<[string, string, number?]>} */
+      const abas = [
+        ["visao", "Visão geral"],
+        ["operacoes", "Operações", minhas.length],
+        ["configuracoes", "Configurações"],
+        ["logs", "Logs"],
+      ];
+
+      const cabecalho = h("header", { class: "plugin-hero" },
+        h("div", { class: "plugin-id-tile", "aria-hidden": "true" }, iniciais),
+        h("div", { style: "min-width: 0" },
+          h("p", { class: "eyebrow" }, "Plugin instalado"),
+          h("h1", { class: "plugin-name" }, plugin.name),
+          h("p", { class: "muted" }, plugin.description || "Sem descrição."),
+          h("div", { class: "plugin-chips" },
+            h("span", { class: "pill " + (plugin.state === "ENABLED" ? "pill-success" : "pill-neutral") },
+              plugin.state === "ENABLED" ? "Ativo" : "Desabilitado"),
+            h("span", { class: "chip" }, `v${plugin.version}`),
+            h("span", { class: "chip" }, `${meusRuns.length} ${meusRuns.length === 1 ? "execução" : "execuções"}`),
+            h("span", { class: "chip" },
+              ultima && ultima.startedAt ? `Atualizado ${tempoAtras(ultima.startedAt)}` : "nunca executado"))),
+        h("div", { class: "plugin-actions" },
+          h("button", { class: "btn", type: "button", onclick: () => abrirPlugin(plugin.id, "configuracoes") }, "Mais opções"),
+          h("button", {
+            class: "btn btn-primary",
+            type: "button",
+            disabled: plugin.state !== "ENABLED" || !minhasAutomacoes.length,
+            onclick: () => openPluginPanel(plugin, minhasAutomacoes[0] || null),
+          }, "Executar operação")));
+
+      const navegacao = h("nav", { class: "tabs", "aria-label": "Seções do plugin" },
+        abas.map(([chave, rotulo, contagem]) =>
+          h("button", {
+            class: "tab" + (aba === chave ? " active" : ""),
+            type: "button",
+            onclick: () => abrirPlugin(plugin.id, chave),
+          }, rotulo, typeof contagem === "number" && contagem > 0 ? h("b", {}, String(contagem)) : null)));
+
+      content.replaceChildren(
+        h("button", { class: "back-link", type: "button", onclick: () => navigate("automacoes") }, "← Voltar para automações"),
+        cabecalho,
+        navegacao,
+        corpoDaAba(plugin, aba, { minhasAutomacoes, meusRuns, taxa, tempoMedio, falhas, ultima }));
+    } catch (error) {
+      content.replaceChildren(emptyState("Não foi possível carregar o plugin", error.message));
+    }
+  }
+
+  /** Monta o conteúdo da aba escolhida. */
+  function corpoDaAba(plugin, aba, dados) {
+    const { minhasAutomacoes, meusRuns, taxa, tempoMedio, falhas, ultima } = dados;
+
+    if (aba === "operacoes") {
+      return h("section", { class: "card" },
+        h("h3", { class: "title" }, "Operações do plugin"),
+        h("p", { class: "muted small", style: "margin-top: 2px" }, "Cada operação abre a tela do próprio plugin."),
+        minhasAutomacoes.length
+          ? h("div", {},
+              minhasAutomacoes.map((automation) =>
+                h("div", { class: "op-card" },
+                  h("div", {},
+                    h("strong", {}, automation.name || automation.id),
+                    h("span", { class: "muted" }, automation.description || automation.id)),
+                  h("button", {
+                    class: "btn btn-sm",
+                    type: "button",
+                    disabled: plugin.state !== "ENABLED",
+                    onclick: () => openPluginPanel(plugin, automation),
+                  }, "Executar"))))
+          : emptyState("Nenhuma operação declarada", "O manifesto deste plugin não expõe automações."));
+    }
+
+    if (aba === "configuracoes") {
+      return h("section", { class: "card" },
+        h("h3", { class: "title" }, "Configuração"),
+        h("dl", { class: "kv", style: "margin-top: 14px" },
+          dt("Id"), dd(plugin.id),
+          dt("Nome"), dd(plugin.name),
+          dt("Versão"), dd(plugin.version),
+          dt("Estado"), dd(plugin.state === "ENABLED" ? "habilitado" : "desabilitado"),
+          dt("Automações"), dd(String(minhasAutomacoes.length)),
+          dt("Interface"), dd(plugin.ui ? plugin.ui.entry : "—")),
+        h("div", { class: "row", style: "justify-content: flex-end; margin-top: 18px; gap: 10px" },
+          h("button", {
+            class: "btn btn-sm",
+            type: "button",
+            onclick: async () => {
+              await pluginAction(plugin, plugin.state === "ENABLED" ? "disable" : "enable");
+              abrirPlugin(plugin.id, "configuracoes");
+            },
+          }, plugin.state === "ENABLED" ? "Desabilitar" : "Habilitar"),
+          h("button", {
+            class: "btn btn-sm btn-danger",
+            type: "button",
+            onclick: async () => {
+              await removePlugin(plugin);
+              abrirPlugin(plugin.id, "configuracoes");
+            },
+          }, "Remover")));
+    }
+
+    if (aba === "logs") {
+      return h("section", { class: "card" },
+        h("div", { class: "card-head" },
+          h("div", {},
+            h("h3", { class: "title" }, "Logs do plugin"),
+            h("p", { class: "muted small", style: "margin-top: 2px" }, "As últimas execuções registradas para este plugin")),
+          h("button", { class: "btn btn-sm", type: "button", onclick: () => navigate("historico") }, "Ver histórico")),
+        meusRuns.length ? runsTable(meusRuns.slice(0, 10)) : emptyState("Nenhuma execução", "Execute uma operação para ver o log."));
+    }
+
+    /* visao geral (padrão) */
+    const valorTaxa = taxa === null ? "—" : `${taxa}%`;
+    const estado = taxa === null ? "sem execuções ainda" : taxa >= 90 ? "Excelente" : taxa >= 70 ? "Atenção" : "Instável";
+    const podeExecutar = plugin.state === "ENABLED" && minhasAutomacoes.length > 0;
+
+    return h("div", { class: "plugin-grid" },
+      h("div", {},
+        h("section", { class: "mint-hero" },
+          h("p", { class: "eyebrow" }, h("span", { class: "status-dot", "aria-hidden": "true" }), "Core conectado"),
+          h("h3", {}, podeExecutar ? "Pronto para operar." : "Plugin desabilitado."),
+          h("p", {},
+            podeExecutar
+              ? "Essa automação está configurada e pode receber uma nova execução."
+              : "Habilite o plugin em Configurações para voltar a executar."),
+          h("div", { class: "mint-orb", "aria-hidden": "true" }, icone(ICONE_PLUGIN))),
+        h("section", { class: "card", style: "margin-top: 16px" },
+          h("div", { class: "card-head" },
+            h("div", {},
+              h("div", { class: "eyebrow" }, "Operação disponível"),
+              h("h3", { class: "title", style: "margin-top: 6px" }, minhasAutomacoes[0] ? (minhasAutomacoes[0].name || minhasAutomacoes[0].id) : "Nenhuma")),
+            h("span", { class: "faint small" }, ultima && ultima.startedAt ? `última vez ${dateTime(ultima.startedAt)}` : "nunca executada")),
+          minhasAutomacoes.length
+            ? h("div", { class: "row", style: "justify-content: flex-end" },
+                h("button", {
+                  class: "btn btn-sm btn-primary",
+                  type: "button",
+                  disabled: plugin.state !== "ENABLED",
+                  onclick: () => openPluginPanel(plugin, minhasAutomacoes[0]),
+                }, "Abrir operação"))
+            : null)),
+      h("section", { class: "card" },
+        h("p", { class: "eyebrow" }, "Resumo"),
+        h("h3", { class: "title", style: "margin-top: 6px" }, "Saúde da automação"),
+        h("div", { style: "margin-top: 14px" },
+          h("span", { class: "health-value" }, valorTaxa.replace("%", ""),
+            valorTaxa === "—" ? null : h("small", {}, "%")),
+          h("span", { class: "health-state" }, estado)),
+        h("div", { class: "progress" },
+          h("span", { style: `width: ${taxa === null ? 0 : taxa}%` })),
+        h("div", { class: "mini-stats" },
+          h("div", {}, h("span", {}, "Execuções"), h("strong", {}, String(meusRuns.length))),
+          h("div", {}, h("span", {}, "Tempo médio"), h("strong", {}, tempoMedio)),
+          h("div", {}, h("span", {}, "Falhas"), h("strong", {}, String(falhas.length))))));
   }
   /* ---------------- painel do plugin ---------------- */
 
@@ -956,7 +1169,7 @@
         return;
       }
       closeDrawer();
-      navigate("automacoes");
+      await abrirPlugin(plugin.id);
       openPluginPanel(plugin, automation);
     } catch (error) {
       toast(error.message, "error");
