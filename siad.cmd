@@ -22,6 +22,10 @@ if not exist "%CONFIG%" (
   goto :erro
 )
 
+rem Caminhos do config (data/sia.db, plugins, logs) sao relativos: roda sempre da raiz do SIA,
+rem senao, aberto de outra pasta (ex.: bin), ele cria um banco vazio e nao acha os plugins.
+for %%F in ("%CONFIG%") do set "CONFIG=%%~fF"
+cd /d "%ROOT%"
 "%JAVA_EXE%" -jar "%JAR%" "%CONFIG%"
 if errorlevel 1 goto :erro
 endlocal
