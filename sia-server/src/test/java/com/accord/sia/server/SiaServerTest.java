@@ -55,6 +55,26 @@ class SiaServerTest {
   }
 
   @Test
+  void telaDoPluginCarregaNoIframeSemTokenMasOrestoNao() throws Exception {
+    // o iframe do painel nao manda Authorization: a tela (so codigo de interface) e publica
+    assertThat(get("/api/plugins/nao-existe/ui/panel.html", null).statusCode()).isEqualTo(400);
+    // os dados do plugin e a API continuam exigindo a chave
+    assertThat(get("/api/plugins/nao-existe", null).statusCode()).isEqualTo(401);
+    assertThat(get("/api/plugins/nao-existe/settings", null).statusCode()).isEqualTo(401);
+    assertThat(post("/api/plugins/nao-existe/ui/panel.html", null, "{}").statusCode()).isEqualTo(401);
+  }
+
+  @Test
+  void ponteDoPluginSoComChaveEQuemExecuta() throws Exception {
+    assertThat(get("/api/plugins/nao-existe/bridge/status", null).statusCode()).isEqualTo(401);
+    assertThat(post("/api/plugins/nao-existe/bridge/agenda", "viewer-token", "{}").statusCode())
+        .isEqualTo(403);
+    assertThat(get("/api/plugins/nao-existe/bridge/status", "viewer-token").statusCode()).isEqualTo(400);
+    assertThat(post("/api/plugins/nao-existe/bridge/agenda", "admin-token", "{}").statusCode())
+        .isEqualTo(400);
+  }
+
+  @Test
   void tokenInvalidoResponde401() throws Exception {
     assertThat(get("/api/health", "token-errado").statusCode()).isEqualTo(401);
   }

@@ -118,15 +118,23 @@ public record PluginManifest(
    * @param entry caminho do HTML dentro do pacote (ex.: {@code ui/panel.html})
    * @param width largura sugerida (informativa; a pagina usa a largura toda do console)
    * @param height altura sugerida (informativa; ver {@code fit})
-   * @param fit como o painel ocupa a area: {@code area} (preenche a tela e rola por dentro, o
-   *     padrao) ou {@code content} (cresce com o conteudo e a pagina rola)
+   * @param fit como o painel ocupa a area: {@code content} (cresce com o conteudo e a pagina rola,
+   *     o padrao) ou {@code area} (preenche a tela e rola por dentro)
+   * @param bridge porta de um servidor HTTP local do proprio plugin (so em 127.0.0.1). O console
+   *     repassa as chamadas do painel para ele em {@code /api/plugins/{id}/bridge/...}, com a chave
+   *     de acesso: assim o painel funciona aberto de outro computador da rede
    */
-  public record Ui(String entry, Integer width, Integer height, String fit) {
+  public record Ui(String entry, Integer width, Integer height, String fit, Integer bridge) {
 
     public Ui {
       width = width == null || width < 320 || width > 2000 ? 560 : width;
       height = height == null || height < 240 || height > 2000 ? 460 : height;
-      fit = fit == null || fit.isBlank() ? "area" : fit.trim().toLowerCase(java.util.Locale.ROOT);
+      fit = fit == null || fit.isBlank() ? "content" : fit.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Compatibilidade: sem ponte local. */
+    public Ui(String entry, Integer width, Integer height, String fit) {
+      this(entry, width, height, fit, null);
     }
   }
 }

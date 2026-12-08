@@ -46,18 +46,18 @@ class ManifestLoaderTest {
       """;
 
   @Test
-  void uiFitPadraoEhAreaEAceitaContent() throws Exception {
+  void uiFitPadraoEhContentEAceitaArea() throws Exception {
     PluginManifest padrao = loader.parse(JAVA_MANIFEST);
 
-    assertThat(padrao.ui().fit()).isEqualTo("area");
+    assertThat(padrao.ui().fit()).isEqualTo("content");
     assertThat(
             loader
                 .parse(
                     JAVA_MANIFEST.replace(
-                        "entry: ui/panel.html", "entry: ui/panel.html\n  fit: content"))
+                        "entry: ui/panel.html", "entry: ui/panel.html\n  fit: area"))
                 .ui()
                 .fit())
-        .isEqualTo("content");
+        .isEqualTo("area");
   }
 
   @Test

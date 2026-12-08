@@ -16,6 +16,16 @@
   // so reporta altura quando o manifesto declara ui.fit: content (o Core avisa no sia:init)
   var modoContent = false;
 
+  // Ate o Core dizer o modo, a barra interna fica escondida. No modo content o painel abre na
+  // altura provisoria (menor que o conteudo) e a barra piscava ate a altura certa chegar.
+  var raiz = document.documentElement;
+  raiz.style.overflow = "hidden";
+  function liberarRolagem() {
+    raiz.style.overflow = "";
+  }
+  // Core antigo (sem fit) ou sem resposta: volta a rolar por dentro, para nada ficar inacessivel.
+  var reserva = setTimeout(liberarRolagem, 3000);
+
   function alturaDoConteudo() {
     var html = document.documentElement;
     var corpo = document.body;
@@ -60,12 +70,37 @@
   setTimeout(agendar, 120);
   setTimeout(agendar, 600);
 
+  // respostas de sia.bridge(...)
+  var sequencia = 0;
+  var pendentes = {};
+
   // o console fala por postMessage; aqui vira evento de DOM para o painel escutar
   addEventListener("message", function (evento) {
     var mensagem = evento.data || {};
     if (typeof mensagem.type !== "string" || mensagem.type.indexOf("sia:") !== 0) return;
-    if (mensagem.type === "sia:init" && mensagem.fit) {
+    if (evento.source !== parent) return;
+    if (mensagem.type === "sia:bridge-result") {
+      var pendente = pendentes[mensagem.id];
+      if (!pendente) return;
+      delete pendentes[mensagem.id];
+      if (!mensagem.status) {
+        pendente.reject(new Error(mensagem.erro || "sem resposta do SIA"));
+        return;
+      }
+      var texto = mensagem.body || "";
+      pendente.resolve({
+        status: mensagem.status,
+        ok: mensagem.status >= 200 && mensagem.status < 300,
+        text: function () { return Promise.resolve(texto); },
+        json: function () { return Promise.resolve(texto ? JSON.parse(texto) : null); },
+      });
+      return;
+    }
+    if (mensagem.type === "sia:init") {
+      clearTimeout(reserva);
       modoContent = mensagem.fit === "content";
+      // content: quem rola e a pagina do SIA, nunca o painel; area (ou Core sem fit): rola por dentro
+      if (!modoContent) liberarRolagem();
       ultimaAltura = 0;
       agendar();
     }
@@ -88,6 +123,18 @@
     },
     /** Recalcula a altura agora (útil depois de abrir um acordeão próprio). */
     reportarAltura: agendar,
+    /**
+     * Chama a ponte local do plugin (manifesto `ui.bridge`) pelo console, com a chave de quem esta
+     * logado. Funciona com o console aberto em qualquer PC da rede. Devolve algo parecido com a
+     * resposta do fetch: `{ status, ok, json(), text() }`.
+     */
+    bridge: function (method, path, body) {
+      return new Promise(function (resolve, reject) {
+        var id = "p" + ++sequencia + "-" + Date.now();
+        pendentes[id] = { resolve: resolve, reject: reject };
+        parent.postMessage({ type: "sia:bridge", id: id, method: method || "GET", path: path, body: body }, "*");
+      });
+    },
     /** Avisa o console que o painel terminou de montar. */
     ready: function () {
       parent.postMessage({ type: "sia:ready" }, "*");
