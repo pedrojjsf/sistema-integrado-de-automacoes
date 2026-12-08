@@ -24,6 +24,23 @@ export interface Param {
   type?: "STRING" | "INTEGER" | "BOOLEAN" | "PATH" | "CHOICE";
   required?: boolean;
   sensitive?: boolean;
+  description?: string;
+  defaultValue?: string | null;
+  ui?: ParamUi;
+}
+
+export interface ParamUi {
+  kind?: "text" | "file" | "folder" | "month" | "date" | "period" | "choice" | "choices";
+  accept?: string;
+  advanced?: boolean;
+  choices?: { value: string; label: string }[];
+}
+
+export interface FileBrowse {
+  path?: string;
+  parent?: string | null;
+  truncated?: boolean;
+  entries?: { name: string; path: string; dir: boolean }[];
 }
 
 export interface Automation {
@@ -66,13 +83,41 @@ export interface Trigger {
   every?: number;
 }
 
+export interface ScheduleRules {
+  skipIfRunning?: boolean;
+  retries?: number;
+  retryDelayMinutes?: number;
+  continueParts?: boolean;
+}
+
+export interface ScheduleSummaryItem {
+  label?: string;
+  value?: string;
+}
+
+export interface ScheduleLastResult {
+  status?: string;
+  message?: string | null;
+  at?: string;
+  parts?: number;
+  attempts?: number;
+}
+
 export interface Schedule {
   id?: string;
+  name?: string;
+  kind?: "automation" | "workflow";
   automation?: string;
   trigger?: Trigger;
+  params?: Record<string, string>;
+  rules?: ScheduleRules;
+  summary?: ScheduleSummaryItem[];
+  origin?: "form" | "panel";
   enabled?: boolean;
   nextFireAt?: string | null;
   owner?: string;
+  running?: boolean;
+  lastResult?: ScheduleLastResult;
 }
 
 export interface RunRequest {
@@ -95,9 +140,15 @@ export interface RunWaited {
 }
 
 export interface ScheduleRequest {
+  name?: string;
+  kind?: "automation" | "workflow";
   automation: string;
+  workflow?: string;
   trigger: Trigger;
   params?: Record<string, string>;
+  rules?: ScheduleRules;
+  summary?: ScheduleSummaryItem[];
+  origin?: "form" | "panel";
 }
 
 export interface WorkflowRunRequest {
