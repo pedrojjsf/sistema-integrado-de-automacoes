@@ -43,21 +43,40 @@ public final class SiaServer implements AutoCloseable {
   private final Principal anonymous;
   private final java.time.ZoneId zone;
   private final Javalin app;
+  /** HTTPS: o conector TLS ja leva host e porta; o start nao cria o conector HTTP padrao. */
+  private final boolean https;
 
   private SiaServer(
       SiaCore core,
       Map<String, Principal> principals,
       String authMode,
       Principal anonymous,
-      java.time.ZoneId zone) {
+      java.time.ZoneId zone,
+      SiaConfig.Server rede) {
     this.core = core;
     this.principals = Map.copyOf(principals);
     this.authMode = authMode;
     this.anonymous = anonymous;
     this.zone = zone;
+    this.https = rede != null && rede.https();
+    org.eclipse.jetty.util.ssl.SslContextFactory.Server ssl = https ? Tls.contexto(rede.tls()) : null;
     this.app =
         Javalin.create(config -> {
           config.showJavalinBanner = false;
+          // arquivos enviados pelo painel do plugin (certificado, planilha de CNPJs) em base64
+          config.http.maxRequestSize = 32L * 1024 * 1024;
+          if (ssl != null) {
+            config.jetty.addConnector((server, httpConfig) -> {
+              // acesso pelo IP da rede (sem SNI): nao recusar por nome do host
+              httpConfig.addCustomizer(new org.eclipse.jetty.server.SecureRequestCustomizer(false));
+              var conector = new org.eclipse.jetty.server.ServerConnector(server,
+                  new org.eclipse.jetty.server.SslConnectionFactory(ssl, "http/1.1"),
+                  new org.eclipse.jetty.server.HttpConnectionFactory(httpConfig));
+              conector.setHost(rede.host());
+              conector.setPort(rede.port());
+              return conector;
+            });
+          }
           config.staticFiles.add(staticFiles -> {
             staticFiles.hostedPath = "/";
             staticFiles.directory = "/web";
@@ -82,7 +101,7 @@ public final class SiaServer implements AutoCloseable {
                 + config.server().host());
       }
       Principal local = Principal.user("local", "Operador local", Set.of(SiaRole.ADMIN));
-      return new SiaServer(coreWith(config), Map.of(), mode, local, zone);
+      return new SiaServer(coreWith(config), Map.of(), mode, local, zone, config.server());
     }
     Map<String, Principal> principals = new LinkedHashMap<>();
     config
@@ -93,7 +112,7 @@ public final class SiaServer implements AutoCloseable {
                 token,
                 Principal.user(
                     definition.subject(), definition.name(), roles(definition.roles()))));
-    return new SiaServer(coreWith(config), principals, mode, null, zone);
+    return new SiaServer(coreWith(config), principals, mode, null, zone, config.server());
   }
 
   private static boolean loopback(String host) {
@@ -115,8 +134,16 @@ public final class SiaServer implements AutoCloseable {
   }
 
   public SiaServer start(String host, int port) {
-    app.start(host, port);
+    if (https) {
+      app.start(); // host e porta ja estao no conector TLS
+    } else {
+      app.start(host, port);
+    }
     return this;
+  }
+
+  public boolean https() {
+    return https;
   }
 
   public int port() {
@@ -141,7 +168,15 @@ public final class SiaServer implements AutoCloseable {
     app.before(
         "/api/plugins", ctx -> authorize(ctx, Permission.PLUGIN_READ, Permission.PLUGIN_MANAGE));
     app.before(
-        "/api/plugins/*", ctx -> authorize(ctx, Permission.PLUGIN_READ, Permission.PLUGIN_MANAGE));
+        "/api/plugins/*",
+        ctx -> {
+          if (rotaDaPonte(ctx)) {
+            // painel do plugin falando com a ponte dele: quem acompanha le, quem executa altera
+            authorize(ctx, Permission.RUN_READ, Permission.RUN_EXECUTE);
+          } else {
+            authorize(ctx, Permission.PLUGIN_READ, Permission.PLUGIN_MANAGE);
+          }
+        });
     app.before(
         "/api/automations", ctx -> authorize(ctx, Permission.PLUGIN_READ, Permission.PLUGIN_READ));
     app.before("/api/runs", ctx -> authorize(ctx, Permission.RUN_READ, Permission.RUN_EXECUTE));
@@ -152,6 +187,8 @@ public final class SiaServer implements AutoCloseable {
     app.get("/api/plugins", this::plugins);
     app.get("/api/plugins/{id}", this::plugin);
     app.get("/api/plugins/{id}/ui/*", this::pluginUi);
+    app.get("/api/plugins/{id}/bridge/*", this::pluginBridge);
+    app.post("/api/plugins/{id}/bridge/*", this::pluginBridge);
     app.get("/api/plugins/{id}/settings", this::pluginSettings);
     app.post("/api/plugins/{id}/settings", this::savePluginSettings);
     app.get("/api/automations", this::automations);
@@ -214,6 +251,9 @@ public final class SiaServer implements AutoCloseable {
   }
 
   private void authorize(Context ctx, Permission read, Permission write) {
+    if (telaDoPlugin(ctx)) {
+      return;
+    }
     Principal principal;
     if ("none".equals(authMode)) {
       principal = anonymous;
@@ -231,6 +271,26 @@ public final class SiaServer implements AutoCloseable {
     Permission required = "GET".equalsIgnoreCase(ctx.method().name()) ? read : write;
     authorizer.require(principal, required);
     ctx.attribute("principal", principal);
+  }
+
+  /**
+   * Os arquivos da tela do plugin (GET em {@code /api/plugins/{id}/ui/...}) carregam num iframe,
+   * e o navegador nao manda o header {@code Authorization} em navegacao de iframe. Por isso essa
+   * rota e publica, como o proprio console estatico: entrega so codigo de interface (HTML, JS,
+   * CSS) do plugin instalado, nunca dados. Tudo o que o painel faz no SIA passa pelo console por
+   * mensagens e continua exigindo a chave.
+   */
+  private static boolean telaDoPlugin(Context ctx) {
+    if (!"GET".equalsIgnoreCase(ctx.method().name())) {
+      return false;
+    }
+    String path = ctx.path();
+    if (!path.startsWith("/api/plugins/")) {
+      return false;
+    }
+    String resto = path.substring("/api/plugins/".length());
+    int barra = resto.indexOf('/');
+    return barra > 0 && resto.startsWith("ui/", barra + 1);
   }
 
   /**
@@ -353,7 +413,8 @@ public final class SiaServer implements AutoCloseable {
                 "entry", ui.entry(),
                 "width", ui.width(),
                 "height", ui.height(),
-                "fit", ui.fit()));
+                "fit", ui.fit(),
+                "bridge", ui.bridge() != null));
     return view;
   }
 
@@ -458,6 +519,67 @@ public final class SiaServer implements AutoCloseable {
     } catch (java.io.IOException error) {
       throw new IllegalArgumentException(error.getMessage());
     }
+  }
+
+  private static boolean rotaDaPonte(Context ctx) {
+    String path = ctx.path();
+    if (!path.startsWith("/api/plugins/")) {
+      return false;
+    }
+    String resto = path.substring("/api/plugins/".length());
+    int barra = resto.indexOf('/');
+    return barra > 0 && resto.startsWith("bridge/", barra + 1);
+  }
+
+  private static final java.net.http.HttpClient PONTE =
+      java.net.http.HttpClient.newBuilder()
+          .connectTimeout(java.time.Duration.ofSeconds(3))
+          .build();
+
+  /**
+   * Repassa a chamada do painel para a ponte local do plugin ({@code ui.bridge}, sempre em
+   * 127.0.0.1). A ponte continua fechada para a rede: so o SIA fala com ela, e so depois de
+   * conferir a chave de quem pediu. Assim o painel aberto em outro PC usa o computador do SIA.
+   */
+  private void pluginBridge(Context ctx) throws Exception {
+    String id = ctx.pathParam("id");
+    LoadedPlugin plugin =
+        core.plugin(id)
+            .orElseThrow(() -> new IllegalArgumentException("plugin desconhecido: " + id));
+    var ui = plugin.manifest().ui();
+    if (ui == null || ui.bridge() == null) {
+      throw new IllegalArgumentException("o plugin " + id + " nao declara ui.bridge");
+    }
+    String marker = "/bridge/";
+    String rota = ctx.path().substring(ctx.path().indexOf(marker) + marker.length());
+    if (rota.contains("..") || rota.contains("//") || rota.contains("\\")) {
+      throw new IllegalArgumentException("rota invalida");
+    }
+    String query = ctx.queryString();
+    java.net.URI alvo =
+        java.net.URI.create(
+            "http://127.0.0.1:" + ui.bridge() + "/" + rota + (query == null ? "" : "?" + query));
+    var pedido =
+        java.net.http.HttpRequest.newBuilder(alvo).timeout(java.time.Duration.ofMinutes(10));
+    if ("POST".equalsIgnoreCase(ctx.method().name())) {
+      String tipo = ctx.contentType();
+      pedido.header("Content-Type", tipo == null ? "application/json" : tipo);
+      pedido.POST(java.net.http.HttpRequest.BodyPublishers.ofByteArray(ctx.bodyAsBytes()));
+    } else {
+      pedido.GET();
+    }
+    java.net.http.HttpResponse<byte[]> resposta;
+    try {
+      resposta = PONTE.send(pedido.build(), java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+    } catch (java.net.ConnectException erro) {
+      ctx.status(502).json(Map.of("ok", false, "mensagem",
+          "a ponte do plugin nao respondeu no computador do SIA (porta " + ui.bridge() + ")"));
+      return;
+    }
+    ctx.status(resposta.statusCode());
+    ctx.contentType(resposta.headers().firstValue("Content-Type").orElse("application/json"));
+    ctx.header("Cache-Control", "no-store");
+    ctx.result(resposta.body());
   }
 
   private void automations(Context ctx) {

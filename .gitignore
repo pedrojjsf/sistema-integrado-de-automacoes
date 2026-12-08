@@ -34,3 +34,5 @@ erros/
 node_modules/
 *.lock.pid
 config/lan.yml
+# HTTPS: certificado e chave privada deste PC
+config/tls/

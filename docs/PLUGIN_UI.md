@@ -43,15 +43,17 @@ ui:
   entry: ui/panel.html   # caminho relativo dentro do pacote (obrigatório)
   width: 560             # opcional, informativo (a página usa a largura toda)
   height: 460            # opcional, informativo (ver fit)
-  fit: area              # area (padrão) | content
+  fit: content           # content (padrão) | area
+  bridge: 18080          # opcional: porta do servidor local do plugin (ver "Ponte local")
 ```
 
 `ui.fit` decide como o painel ocupa a área do console:
 
-- **`area`** (padrão) — o painel preenche a tela disponível e **rola por dentro**. Uma barra só, a do
-  painel. É o modo certo para telas que já se organizam em altura cheia (abas, listas, painéis).
-- **`content`** — o painel **cresce com o conteúdo** e a **página** rola. Precisa incluir
-  `/panel-client.js` (ver abaixo). É o modo certo para formulários e páginas de documento.
+- **`content`** (padrão) — o painel **cresce com o conteúdo** e a **página** rola (nada é cortado).
+  Precisa incluir `/panel-client.js` (ver abaixo). É o modo certo para formulários e páginas de
+  documento.
+- **`area`** — o painel preenche a tela disponível e **rola por dentro**. Use só quando a tela
+  realmente precisa de altura cheia (abas, listas, painéis densos).
 
 Em nenhum dos dois existe barra dupla, e nada é cortado: se a janela for curta demais para o
 cabeçalho + painel, o console deixa a página rolar e o painel recebe altura útil.
@@ -83,7 +85,8 @@ do console, sem `top.location`, sem cookie. A conversa é só por mensagens.
 
 | Mensagem | Quando | Conteúdo |
 |---|---|---|
-| `sia:init` | ao abrir | `plugin: {id, name, version}`, `automation` (a que foi clicada, ou `null`), `automations` (todas as do plugin) |
+| `sia:init` | ao abrir | `plugin: {id, name, version}`, `automation` (a que foi clicada, ou `null`), `automations` (todas as do plugin), `bridge` (há ponte local), `local` (console aberto no próprio PC do SIA) |
+| `sia:bridge-result` | resposta de `sia:bridge` | `id`, `status`, `body` (texto) |
 | `sia:started` | execução aceita | `automation` |
 | `sia:result` | execução terminou | `status`, `errorCode`, `message`, `outputs` **com valores**, `durationMillis`, `runId` |
 
@@ -95,6 +98,7 @@ do console, sem `top.location`, sem cookie. A conversa é só por mensagens.
 | `sia:execute` | `{automation, params}` — o console executa e responde com `sia:result` |
 | `sia:height` | `{height}` — opcional: o plugin prefere crescer e deixar a **página** rolar |
 | `sia:close` | fecha o painel |
+| `sia:bridge` | `{id, method, path, body}` — o console chama a ponte local do plugin com a chave de quem entrou |
 
 ## Ocupar a área de conteúdo (sem cortar, sem barra dupla)
 
@@ -153,6 +157,23 @@ reportar();
   });
 </script>
 ```
+
+## Ponte local (painel usado de outro PC)
+
+Um plugin pode ter um servidor HTTP próprio em `127.0.0.1` (por exemplo, para falar com uma extensão
+do navegador). Chamá-lo direto do painel só funciona no PC do SIA: em outro computador, `127.0.0.1`
+é a máquina de quem abriu. Declare `ui.bridge: <porta>` e use `window.sia.bridge(método, rota, corpo)`:
+
+```js
+const r = await window.sia.bridge("GET", "/status");         // { status, ok, json(), text() }
+const dados = await r.json();
+```
+
+O console repassa a chamada para `/api/plugins/{id}/bridge/<rota>`; o SIA confere a chave
+(`GET` pede leitura de execuções, `POST` pede permissão de executar) e só então fala com
+`http://127.0.0.1:<porta>`. A ponte continua fechada para a rede. Arquivos escolhidos no navegador
+de outro PC vão no corpo (base64; limite de 32 MB por requisição). `sia:init` traz `local`: com
+`true`, abrir uma janela no PC do SIA (como o explorador do Windows) aparece para quem clicou.
 
 ## Por que os valores vêm para o painel
 

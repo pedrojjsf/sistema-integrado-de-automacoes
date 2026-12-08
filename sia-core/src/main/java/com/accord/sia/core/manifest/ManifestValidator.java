@@ -92,6 +92,10 @@ public final class ManifestValidator {
           "ui.fit",
           "use area (preenche a tela e rola por dentro) ou content (cresce com o conteudo)");
     }
+    Integer bridge = manifest.ui().bridge();
+    if (bridge != null && (bridge < 1024 || bridge > 65535)) {
+      throw new InvalidPluginException("ui.bridge", "porta entre 1024 e 65535 (servidor do plugin em 127.0.0.1)");
+    }
   }
 
   private void validateIdentity(PluginManifest manifest) throws InvalidPluginException {
