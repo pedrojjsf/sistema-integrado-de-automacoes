@@ -40,11 +40,34 @@ public record SiaConfig(
     this(server, database, plugins, auth, scheduler, null, processes);
   }
 
-  public record Server(String host, int port) {
+  public record Server(String host, int port, Tls tls) {
 
     public Server {
       host = host == null || host.isBlank() ? "127.0.0.1" : host;
       port = port <= 0 ? 8080 : port;
+    }
+
+    /** Compatibilidade: sem {@code tls}, HTTP puro. */
+    public Server(String host, int port) {
+      this(host, port, null);
+    }
+
+    public boolean https() {
+      return tls != null && tls.keystore() != null && !tls.keystore().isBlank();
+    }
+  }
+
+  /**
+   * HTTPS do daemon. O certificado fica num arquivo PKCS#12; a senha dele nunca vai no YAML: vem
+   * da variavel de ambiente indicada (padrao {@code SIA_TLS_SENHA}).
+   *
+   * @param keystore caminho do arquivo .p12 (relativo a raiz do SIA ou absoluto)
+   * @param passwordEnv nome da variavel de ambiente com a senha do .p12
+   */
+  public record Tls(String keystore, @JsonProperty("password-env") String passwordEnv) {
+
+    public Tls {
+      passwordEnv = passwordEnv == null || passwordEnv.isBlank() ? "SIA_TLS_SENHA" : passwordEnv;
     }
   }
 

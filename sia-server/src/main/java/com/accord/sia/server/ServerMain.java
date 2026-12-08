@@ -20,7 +20,7 @@ public final class ServerMain {
     server.start(config.server().host(), config.server().port());
 
     LOG.info(() ->
-        "SIA ouvindo em http://"
+        "SIA ouvindo em " + (server.https() ? "https://" : "http://")
             + config.server().host()
             + ":"
             + config.server().port()

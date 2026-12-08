@@ -101,9 +101,43 @@ Dá para abrir o console no celular ou em outro PC da mesma rede. O SIA **não**
 
 5. Abra `http://SEU-IP:8080` no outro dispositivo e informe a chave.
 
-O token vai em HTTP puro: em rede local isso é aceitável para uso pessoal, mas para expor fora de
-casa use um reverse proxy com TLS (o daemon continua atrás dele) e tokens mais fortes. As regras de
-papel valem normalmente — dá para dar `VIEWER` a quem só precisa acompanhar.
+As regras de papel valem normalmente — dá para dar `VIEWER` a quem só precisa acompanhar.
+
+O computador onde o SIA roda é o servidor: as automações, o certificado e o navegador com a
+extensão ficam nele. Painéis de plugin com ponte local (`ui.bridge`) funcionam de qualquer PC — o
+SIA repassa as chamadas — e um arquivo escolhido em outro PC (certificado, planilha de CNPJs) é
+enviado pelo navegador. Captchas que aparecerem numa consulta abrem no navegador do servidor.
+
+#### HTTPS na rede
+
+Em HTTP puro a chave de acesso trafega em texto aberto. Com a seção `server.tls` o próprio SIA
+serve HTTPS (TLS 1.2/1.3), sem proxy:
+
+1. Gere um certificado PKCS#12 com o nome e o IP da máquina no SAN (o `keytool` vem no JDK). A
+   senha fica numa variável de ambiente do usuário, nunca no YAML:
+
+   ```powershell
+   setx SIA_TLS_SENHA "<senha longa e aleatória>"
+   # abra um PowerShell novo para a variável valer
+   keytool -genkeypair -alias sia -keyalg RSA -keysize 3072 -validity 1825 -storetype PKCS12 `
+     -keystore config\tls\sia.p12 -storepass $env:SIA_TLS_SENHA -dname "CN=NOME-DA-MAQUINA" `
+     -ext "SAN=dns:NOME-DA-MAQUINA,dns:localhost,ip:SEU-IP,ip:127.0.0.1" -ext "EKU=serverAuth"
+   keytool -exportcert -alias sia -keystore config\tls\sia.p12 -storepass $env:SIA_TLS_SENHA -rfc -file config\tls\sia.cer
+   ```
+
+   `config/tls/` fica fora do git.
+
+2. Em `config\lan.yml`: `port: 8443` e
+   `tls: { keystore: config/tls/sia.p12, password-env: SIA_TLS_SENHA }`. Libere a porta 8443 no
+   firewall (como no passo 4, trocando 8080 por 8443).
+
+3. Em cada PC que vai acessar, copie `sia.cer` e `confiar-no-certificado.cmd` (da pasta
+   `config\tls`) e dê dois cliques no `.cmd`: ele instala o certificado só para o usuário, sem
+   administrador. Chrome e Edge passam a abrir `https://NOME-DA-MAQUINA:8443` sem aviso; o
+   Firefox usa um repositório próprio (importe o `sia.cer` em Configurações → Certificados).
+
+Se o arquivo não existir ou a senha estiver errada/ausente, o SIA não sobe e diz o que falta.
+Para expor fora da rede, continue preferindo um reverse proxy e tokens fortes.
 
 ![Painel](docs/screenshots/painel.png)
 ![Automações](docs/screenshots/automacoes.png)

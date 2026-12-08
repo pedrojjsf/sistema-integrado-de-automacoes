@@ -10,6 +10,12 @@
 server:
   host: 0.0.0.0
   port: 8080
+  # HTTPS (recomendado: a chave de acesso deixa de trafegar em texto puro).
+  # Gere o certificado como no README ("HTTPS na rede"), troque a porta para 8443
+  # e descomente. A senha do .p12 NUNCA vai aqui: fica na variavel de ambiente.
+  # tls:
+  #   keystore: config/tls/sia.p12
+  #   password-env: SIA_TLS_SENHA
 
 database:
   path: data/sia.db
