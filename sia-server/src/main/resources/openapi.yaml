@@ -121,6 +121,9 @@ components:
               type: string
               enum: [area, content]
               description: area preenche a tela e rola por dentro; content cresce e a página rola
+            bridge:
+              type: boolean
+              description: o plugin tem ponte local (ui.bridge); o painel fala com ela pelo SIA
     Run:
       type: object
       properties:

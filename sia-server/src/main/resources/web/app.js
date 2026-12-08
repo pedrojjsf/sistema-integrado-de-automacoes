@@ -1359,6 +1359,7 @@
       responder({ status: 400, body: JSON.stringify({ ok: false, mensagem: "rota invalida" }) });
       return;
     }
+    /** @type {Record<string, string>} */
     const headers = {};
     if (state.token) headers.Authorization = `Bearer ${state.token}`;
     const metodo = message.method === "POST" ? "POST" : "GET";
@@ -2065,7 +2066,8 @@
 
   let focoAntesDoDrawer = null;
 
-  function openDrawer({ eyebrow, title, body, foot, origem }) {
+  /** @param {{ eyebrow: string, title: any, body: any, foot: any, origem?: any }} opcoes */
+  function openDrawer({ eyebrow, title, body, foot, origem = undefined }) {
     const jaAberto = !$("#drawer").hidden;
     if (!jaAberto) focoAntesDoDrawer = origem || document.activeElement;
     $("#drawer-eyebrow").textContent = eyebrow || "";
