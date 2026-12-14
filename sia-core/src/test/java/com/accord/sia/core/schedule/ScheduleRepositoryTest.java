@@ -59,6 +59,37 @@ class ScheduleRepositoryTest {
   }
 
   @Test
+  void gravaNomeRegrasEResumoDaAgenda() {
+    var opcoes =
+        new ScheduleOptions(
+            "workflow",
+            new ScheduleOptions.Rules(false, 2, 30, false),
+            java.util.List.of(new ScheduleOptions.SummaryItem("Empresas", "Carteira ativa (128)")),
+            "panel");
+    repository.save(
+        new Schedule(
+            "s9", new Trigger.Cron("0 0 7 ? * MON"), "fechamento", Map.of(), true, null, "sub-1",
+            "Fechamento de segunda", opcoes));
+
+    Schedule loaded = repository.find("s9").orElseThrow();
+
+    assertThat(loaded.name()).isEqualTo("Fechamento de segunda");
+    assertThat(loaded.options().workflow()).isTrue();
+    assertThat(loaded.options().origin()).isEqualTo("panel");
+    assertThat(loaded.options().rules().retries()).isEqualTo(2);
+    assertThat(loaded.options().rules().skipIfRunning()).isFalse();
+    assertThat(loaded.options().summary()).extracting(ScheduleOptions.SummaryItem::value)
+        .containsExactly("Carteira ativa (128)");
+
+    // agenda antiga (sem nome nem opcoes) continua legivel, com as regras padrao
+    repository.save(new Schedule("s10", new Trigger.Interval(60), "a.b", Map.of(), true, null, "x"));
+    Schedule antiga = repository.find("s10").orElseThrow();
+    assertThat(antiga.name()).isEmpty();
+    assertThat(antiga.options().rules().skipIfRunning()).isTrue();
+    assertThat(antiga.options().rules().continueParts()).isTrue();
+  }
+
+  @Test
   void preservaTriggerCronEEventoNaSerializacao() {
     repository.save(
         new Schedule(

@@ -119,6 +119,28 @@ ParamSpec.optional("smtpSenha", ParamType.STRING, "senha do SMTP").asSensitive()
 `sensitive` é o que faz o Core redigir o valor em log, mensagem de erro e saída de processo — e
 proibir `defaultValue`. Marque **sempre** que o valor for senha, token, PIN, CPF ou dado pessoal.
 
+### Como o campo aparece nas agendas (`ParamUi`)
+
+Os formulários genéricos do console (Agendas) montam o campo conforme a marca do parâmetro. O valor
+continua sendo texto; só a tela muda:
+
+```java
+ParamSpec.optional("certificado", ParamType.STRING, "Certificado A1 (.pfx ou .p12)").asFile(".pfx,.p12"),
+ParamSpec.optional("pasta", ParamType.STRING, "Pasta de destino").asFolder(),
+ParamSpec.optional("competencia", ParamType.STRING, "Competência: vazio usa o mês atual").asMonth(),
+ParamSpec.optional("periodo", ParamType.STRING, "Período").asPeriod(), // "", mes_anterior, AAAA-MM, AAAA-MM-DD, A..B, todos
+ParamSpec.optional("rotinas", ParamType.STRING, "Rotinas", "a,b")
+    .withChoices(ParamUi.choice("a", "Rotina A"), ParamUi.choice("b", "Rotina B")), // várias, "a,b"
+ParamSpec.optional("origem", ParamType.STRING, "Empresas", "todas")
+    .withChoice(ParamUi.choice("todas", "Todas"), ParamUi.choice("ativas", "Só ativas")), // uma
+ParamSpec.optional("configJson", ParamType.STRING, "Configuração técnica").asAdvanced()   // recolhido
+```
+
+- `asFile`/`asFolder` abrem um navegador do **computador do SIA** (é ele quem usa o caminho na hora
+  de rodar), não o explorador de quem clicou. O texto continua editável.
+- O rótulo é o trecho da descrição antes de `.`, `(` ou `:`; o resto vira a ajuda embaixo do campo.
+- Plugin que usa essas marcas exige o SIA com `ParamUi` (SIA antigo não carrega o plugin).
+
 ### Saída
 
 ```java

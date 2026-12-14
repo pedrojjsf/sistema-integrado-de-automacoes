@@ -1,0 +1,2 @@
+ALTER TABLE schedule ADD COLUMN name TEXT;
+ALTER TABLE schedule ADD COLUMN options TEXT;

@@ -85,7 +85,7 @@ do console, sem `top.location`, sem cookie. A conversa é só por mensagens.
 
 | Mensagem | Quando | Conteúdo |
 |---|---|---|
-| `sia:init` | ao abrir | `plugin: {id, name, version}`, `automation` (a que foi clicada, ou `null`), `automations` (todas as do plugin), `bridge` (há ponte local), `local` (console aberto no próprio PC do SIA) |
+| `sia:init` | ao abrir | `plugin: {id, name, version}`, `automation` (a que foi clicada, ou `null`), `automations` (todas as do plugin), `bridge` (há ponte local), `local` (console aberto no próprio PC do SIA), `agenda` (`{id, name, automation, params}` quando aberto por "Ajustar os dados no painel"; senão `null`) |
 | `sia:bridge-result` | resposta de `sia:bridge` | `id`, `status`, `body` (texto) |
 | `sia:started` | execução aceita | `automation` |
 | `sia:result` | execução terminou | `status`, `errorCode`, `message`, `outputs` **com valores**, `durationMillis`, `runId` |
@@ -99,6 +99,7 @@ do console, sem `top.location`, sem cookie. A conversa é só por mensagens.
 | `sia:height` | `{height}` — opcional: o plugin prefere crescer e deixar a **página** rolar |
 | `sia:close` | fecha o painel |
 | `sia:bridge` | `{id, method, path, body}` — o console chama a ponte local do plugin com a chave de quem entrou |
+| `sia:schedule` | `{automation, params, name, summary, replace}` — abre a tela de Agendas já preenchida (veja abaixo) |
 
 ## Ocupar a área de conteúdo (sem cortar, sem barra dupla)
 
@@ -118,7 +119,8 @@ Com ele:
 - as mensagens do console chegam como eventos de DOM: `sia:init`, `sia:started`, `sia:result`;
 - `window.sia.execute("meu-plugin.rodar", { x: 1 })` executa e o resultado vem em `sia:result`;
 - `window.sia.reportarAltura()` recalcula na hora (ex.: depois de abrir um acordeão);
-- `window.sia.close()` fecha o painel.
+- `window.sia.close()` fecha o painel;
+- `window.sia.schedule({...})` manda a consulta montada para a tela de Agendas (veja abaixo).
 
 Regras de layout:
 
@@ -174,6 +176,50 @@ O console repassa a chamada para `/api/plugins/{id}/bridge/<rota>`; o SIA confer
 `http://127.0.0.1:<porta>`. A ponte continua fechada para a rede. Arquivos escolhidos no navegador
 de outro PC vão no corpo (base64; limite de 32 MB por requisição). `sia:init` traz `local`: com
 `true`, abrir uma janela no PC do SIA (como o explorador do Windows) aparece para quem clicou.
+
+## Agendar pelo painel
+
+Plugins com muitas opções não cabem num formulário genérico. O painel monta a consulta (como faria
+no "Executar") e chama:
+
+```js
+window.sia.schedule({
+  automation: "meu-plugin.rodar",
+  params: { rotinas: "a,b", pasta: "C:\\saida" },        // só texto; NUNCA senhas
+  name: "Rotina A e B",                                   // sugestão; a pessoa pode trocar
+  summary: [{ label: "Empresas", value: "Carteira ativa" }], // o que aparece no cartão da agenda
+  replace: agendaRecebida ? agendaRecebida.id : null,     // atualiza em vez de criar outra
+});
+```
+
+O SIA abre a tela de Agendas com esses dados e pergunta só **quando** e as **regras** (não sobrepor,
+tentar de novo, seguir em partes). Campos sigilosos são recusados: a rotina deve buscar a senha no
+cofre de segredos quando o parâmetro vier vazio.
+
+Em "Editar", a pessoa pode clicar em **Ajustar os dados no painel**: o painel abre com
+`sia:init.agenda = {id, name, automation, params}`. Preencha os campos com `params` e mande `replace: agenda.id`.
+
+### Seguir em partes (`sia.continuar`)
+
+Rotinas que cortam o trabalho em partes (ex.: uma fila de empresas) podem devolver a saída
+`sia.continuar` com um JSON de parâmetros. Na agenda com a regra "seguir em partes" (padrão), o SIA
+roda de novo na hora com esses parâmetros por cima dos originais, até a saída não vir mais (limite
+de 500 partes, 5 s entre elas):
+
+```java
+if (!fila.concluida()) {
+  outputs.put("sia.continuar", "{\"acao\":\"continuar\"}");
+}
+```
+
+Para voltar só **mais tarde** (ex.: empresas que falharam por instabilidade e serão tentadas de novo
+em 15 min), devolva também `sia.continuarApos` com os segundos de espera (até 3 h). Enquanto isso a
+agenda aparece como "Aguardando nova tentativa às HH:mm" e as outras agendas rodam normalmente:
+
+```java
+outputs.put("sia.continuar", "{\"acao\":\"continuar\"}");
+outputs.put("sia.continuarApos", "900");
+```
 
 ## Por que os valores vêm para o painel
 

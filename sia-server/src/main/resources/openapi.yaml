@@ -69,6 +69,58 @@ components:
           type: boolean
         sensitive:
           type: boolean
+        description:
+          type: string
+        defaultValue:
+          type: string
+          nullable: true
+          description: sempre nulo quando sensitive
+        ui:
+          $ref: '#/components/schemas/ParamUi'
+    ParamUi:
+      type: object
+      description: como o console mostra o campo nos formulários genéricos
+      properties:
+        kind:
+          type: string
+          enum: [text, file, folder, month, date, period, choice, choices]
+        accept:
+          type: string
+          description: extensões aceitas quando kind=file (ex. .pfx,.p12)
+        advanced:
+          type: boolean
+          description: campo técnico, recolhido em "Opções avançadas"
+        choices:
+          type: array
+          items:
+            type: object
+            properties:
+              value:
+                type: string
+              label:
+                type: string
+    FileBrowse:
+      type: object
+      properties:
+        path:
+          type: string
+          description: pasta listada; vazio = unidades do computador do SIA
+        parent:
+          type: string
+          nullable: true
+        truncated:
+          type: boolean
+        entries:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              path:
+                type: string
+              dir:
+                type: boolean
     Automation:
       type: object
       properties:
@@ -188,16 +240,78 @@ components:
           type: integer
           description: obrigatório para `interval`, em segundos
           example: 900
+    ScheduleRules:
+      type: object
+      description: como o SIA conduz cada disparo
+      properties:
+        skipIfRunning:
+          type: boolean
+          description: não começa se o disparo anterior desta agenda ainda estiver rodando (padrão true)
+        retries:
+          type: integer
+          description: quantas vezes tentar de novo quando falhar (0 a 3)
+        retryDelayMinutes:
+          type: integer
+          description: espera entre as tentativas (1 a 120)
+        continueParts:
+          type: boolean
+          description: segue sozinho quando a rotina devolve a saída `sia.continuar` (padrão true)
+    ScheduleSummaryItem:
+      type: object
+      properties:
+        label:
+          type: string
+          example: Empresas
+        value:
+          type: string
+          example: Carteira ativa (128)
+    ScheduleLastResult:
+      type: object
+      description: >-
+        último disparo desde que o SIA subiu (não sobrevive a reinício). status WAITING = aguardando
+        a próxima parte pedida com sia.continuarApos; nesse caso `at` é o horário em que ela volta.
+      properties:
+        status:
+          type: string
+          example: SUCCESS
+        message:
+          type: string
+          nullable: true
+        at:
+          type: string
+        parts:
+          type: integer
+        attempts:
+          type: integer
     Schedule:
       type: object
       properties:
         id:
           type: string
           format: uuid
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [automation, workflow]
         automation:
           type: string
+          description: id da automação, ou nome do fluxo quando kind=workflow
         trigger:
           $ref: '#/components/schemas/Trigger'
+        params:
+          type: object
+          additionalProperties:
+            type: string
+        rules:
+          $ref: '#/components/schemas/ScheduleRules'
+        summary:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleSummaryItem'
+        origin:
+          type: string
+          enum: [form, panel]
         enabled:
           type: boolean
         nextFireAt:
@@ -206,6 +320,10 @@ components:
           example: '2026-11-19T03:00:00-03:00'
         owner:
           type: string
+        running:
+          type: boolean
+        lastResult:
+          $ref: '#/components/schemas/ScheduleLastResult'
     RunRequest:
       type: object
       description: corpo do POST /api/runs
@@ -250,17 +368,36 @@ components:
           nullable: true
     ScheduleRequest:
       type: object
-      description: corpo do POST /api/schedules
+      description: corpo do POST /api/schedules e do PUT /api/schedules/{id}
       required: [automation, trigger]
       properties:
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [automation, workflow]
         automation:
           type: string
+          description: id da automação (ou nome do fluxo, com kind=workflow)
+        workflow:
+          type: string
+          description: nome do fluxo (alternativa a automation quando kind=workflow)
         trigger:
           $ref: '#/components/schemas/Trigger'
         params:
           type: object
+          description: campos sigilosos não são aceitos (a rotina usa o cofre de segredos)
           additionalProperties:
             type: string
+        rules:
+          $ref: '#/components/schemas/ScheduleRules'
+        summary:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleSummaryItem'
+        origin:
+          type: string
+          enum: [form, panel]
     WorkflowRunRequest:
       type: object
       description: corpo do POST /api/workflows/{name}/runs
@@ -662,7 +799,67 @@ paths:
           description: ok
         '400':
           $ref: '#/components/responses/BadRequest'
+  /api/schedules/browse:
+    get:
+      tags: [agendas]
+      summary: Lista pastas e arquivos do computador do SIA (campos de arquivo/pasta)
+      parameters:
+        - name: path
+          in: query
+          schema:
+            type: string
+        - name: mode
+          in: query
+          schema:
+            type: string
+            enum: [file, folder]
+        - name: accept
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileBrowse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/schedules/{id}/run:
+    post:
+      tags: [agendas]
+      summary: Executa a agenda agora, com as mesmas regras
+      parameters:
+        - $ref: '#/components/parameters/ScheduleId'
+      responses:
+        '202':
+          description: começou
+        '409':
+          description: a execução anterior desta agenda ainda está rodando
+        '400':
+          $ref: '#/components/responses/BadRequest'
   /api/schedules/{id}:
+    put:
+      tags: [agendas]
+      summary: Altera nome, alvo, horário, dados e regras (mantém dono e estado)
+      parameters:
+        - $ref: '#/components/parameters/ScheduleId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '400':
+          $ref: '#/components/responses/BadRequest'
     delete:
       tags: [agendas]
       summary: Remove um agendamento

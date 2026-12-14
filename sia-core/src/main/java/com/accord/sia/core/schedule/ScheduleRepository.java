@@ -42,14 +42,16 @@ public final class ScheduleRepository {
   public void save(Schedule schedule) {
     String sql =
         """
-        INSERT INTO schedule (id, trigger, target, enabled, next_fire_at, owner, params)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO schedule (id, trigger, target, enabled, next_fire_at, owner, params, name, options)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (id) DO UPDATE SET
             trigger = excluded.trigger,
             target = excluded.target,
             enabled = excluded.enabled,
             next_fire_at = excluded.next_fire_at,
-            params = excluded.params
+            params = excluded.params,
+            name = excluded.name,
+            options = excluded.options
         """;
     writer.writeVoid(() -> {
       try (Connection connection = database.connection();
@@ -61,6 +63,8 @@ public final class ScheduleRepository {
         setNullableLong(statement, 5, schedule.nextFireAt());
         statement.setString(6, schedule.owner());
         statement.setString(7, json(schedule.params()));
+        statement.setString(8, schedule.name());
+        statement.setString(9, json(schedule.options()));
         statement.executeUpdate();
       }
       return null;
@@ -171,18 +175,33 @@ public final class ScheduleRepository {
   }
 
   private static final String SELECT =
-      "SELECT id, trigger, target, enabled, next_fire_at, owner, params FROM schedule";
+      "SELECT id, trigger, target, enabled, next_fire_at, owner, params, name, options FROM schedule";
 
   private static Schedule map(ResultSet result) throws SQLException {
     long next = result.getLong("next_fire_at");
+    boolean semProximo = result.wasNull() || next == 0;
     return new Schedule(
         result.getString("id"),
         trigger(result.getString("trigger")),
         result.getString("target"),
         params(result.getString("params")),
         result.getInt("enabled") == 1,
-        result.wasNull() || next == 0 ? null : Instant.ofEpochMilli(next),
-        result.getString("owner"));
+        semProximo ? null : Instant.ofEpochMilli(next),
+        result.getString("owner"),
+        result.getString("name"),
+        options(result.getString("options")));
+  }
+
+  private static ScheduleOptions options(String value) {
+    if (value == null || value.isBlank()) {
+      return ScheduleOptions.padrao();
+    }
+    try {
+      return JSON.readValue(value, ScheduleOptions.class);
+    } catch (JsonProcessingException error) {
+      // opcoes ilegiveis nao podem derrubar a agenda: volta ao padrao
+      return ScheduleOptions.padrao();
+    }
   }
 
   private static Trigger trigger(String value) {

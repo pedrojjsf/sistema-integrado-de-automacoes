@@ -92,12 +92,23 @@ public final class SchedulerService implements AutoCloseable {
 
   public synchronized Schedule create(
       String target, Trigger trigger, Map<String, String> params, String owner) {
+    return create("", target, trigger, params, null, owner);
+  }
+
+  public synchronized Schedule create(
+      String name,
+      String target,
+      Trigger trigger,
+      Map<String, String> params,
+      ScheduleOptions options,
+      String owner) {
     String id = UUID.randomUUID().toString();
     Instant next =
         trigger instanceof Trigger.Event
             ? null
             : nextAfter(trigger, clock.instant(), clock.instant());
-    Schedule schedule = new Schedule(id, trigger, target, params, true, next, owner);
+    Schedule schedule =
+        new Schedule(id, trigger, target, params, true, next, owner, name, options);
     repository.save(schedule);
     if (trigger instanceof Trigger.Event event) {
       subscribe(schedule, event);
@@ -105,6 +116,43 @@ public final class SchedulerService implements AutoCloseable {
       arm(schedule);
     }
     return schedule;
+  }
+
+  /**
+   * Troca nome, alvo, horario, dados e regras de uma agenda existente. Mantem o dono e o estado
+   * (ligada/pausada); o proximo disparo e recalculado a partir de agora.
+   */
+  public synchronized Schedule update(
+      String id,
+      String name,
+      String target,
+      Trigger trigger,
+      Map<String, String> params,
+      ScheduleOptions options) {
+    Schedule atual =
+        repository
+            .find(id)
+            .orElseThrow(() -> new IllegalArgumentException("agendamento desconhecido: " + id));
+    cancel(id);
+    Instant next =
+        !atual.enabled() || trigger instanceof Trigger.Event
+            ? null
+            : nextAfter(trigger, clock.instant(), clock.instant());
+    Schedule novo =
+        new Schedule(id, trigger, target, params, atual.enabled(), next, atual.owner(), name, options);
+    repository.save(novo);
+    if (novo.enabled()) {
+      if (trigger instanceof Trigger.Event event) {
+        subscribe(novo, event);
+      } else {
+        arm(novo);
+      }
+    }
+    return novo;
+  }
+
+  public Optional<Schedule> find(String id) {
+    return repository.find(id);
   }
 
   public synchronized void setEnabled(String id, boolean enabled) {

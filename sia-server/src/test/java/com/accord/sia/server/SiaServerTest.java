@@ -207,6 +207,30 @@ class SiaServerTest {
   }
 
   @Test
+  void agendaEditavelEComFluxoValidaOAlvo() throws Exception {
+    String corpo =
+        "{\"name\":\"Fechamento\",\"kind\":\"workflow\",\"workflow\":\"nao-existe\","
+            + "\"trigger\":{\"type\":\"cron\",\"expression\":\"0 0 7 ? * MON\"},"
+            + "\"rules\":{\"retries\":9}}";
+    HttpResponse<String> criado = post("/api/schedules", "admin-token", corpo);
+    assertThat(criado.statusCode()).isEqualTo(400);
+    assertThat(criado.body()).contains("fluxo desconhecido");
+
+    HttpResponse<String> editar =
+        http.send(
+            request("/api/schedules/nao-existe", "admin-token")
+                .header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(
+                    "{\"automation\":\"x.y\",\"trigger\":{\"type\":\"interval\",\"every\":900}}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(editar.statusCode()).isEqualTo(400);
+
+    assertThat(post("/api/schedules/nao-existe/run", "admin-token", "{}").statusCode()).isEqualTo(400);
+    assertThat(post("/api/schedules/nao-existe/run", "viewer-token", "{}").statusCode()).isEqualTo(403);
+  }
+
+  @Test
   void uninstallDePluginDesconhecidoResponde400() throws Exception {
     HttpResponse<String> response = post("/api/plugins/nao-existe/uninstall", "admin-token", "{}");
 

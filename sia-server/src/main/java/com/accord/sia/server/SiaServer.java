@@ -211,7 +211,10 @@ public final class SiaServer implements AutoCloseable {
         "/api/schedules/*",
         ctx -> authorize(ctx, Permission.SCHEDULE_MANAGE, Permission.SCHEDULE_MANAGE));
     app.get("/api/schedules", this::schedules);
+    app.get("/api/schedules/browse", this::browseFiles);
     app.post("/api/schedules", this::createSchedule);
+    app.put("/api/schedules/{id}", this::updateSchedule);
+    app.post("/api/schedules/{id}/run", this::runScheduleNow);
     app.post("/api/schedules/{id}/enable", ctx -> setScheduleState(ctx, true));
     app.post("/api/schedules/{id}/disable", ctx -> setScheduleState(ctx, false));
     app.delete("/api/schedules/{id}", this::deleteSchedule);
@@ -596,11 +599,23 @@ public final class SiaServer implements AutoCloseable {
   }
 
   private Map<String, Object> paramView(ParamSpec spec) {
-    return Map.of(
-        "name", spec.name(),
-        "type", spec.type().name(),
-        "required", spec.required(),
-        "sensitive", spec.sensitive());
+    Map<String, Object> view = new LinkedHashMap<>();
+    view.put("name", spec.name());
+    view.put("type", spec.type().name());
+    view.put("required", spec.required());
+    view.put("sensitive", spec.sensitive());
+    view.put("description", spec.description() == null ? "" : spec.description());
+    view.put("defaultValue", spec.sensitive() ? null : spec.defaultValue());
+    var ui = spec.ui();
+    Map<String, Object> uiView = new LinkedHashMap<>();
+    uiView.put("kind", ui.kind());
+    uiView.put("accept", ui.accept());
+    uiView.put("advanced", ui.advanced());
+    uiView.put(
+        "choices",
+        ui.choices().stream().map(c -> Map.of("value", c.value(), "label", c.label())).toList());
+    view.put("ui", uiView);
+    return view;
   }
 
   private void createRun(Context ctx) {
@@ -799,16 +814,49 @@ public final class SiaServer implements AutoCloseable {
     ctx.json(core.schedules().stream().map(this::scheduleView).toList());
   }
 
+  /** "Selecionar arquivo/pasta" das agendas: nomes no computador do SIA (nunca conteudo). */
+  private void browseFiles(Context ctx) {
+    ctx.json(
+        NavegadorDeArquivos.listar(
+            ctx.queryParam("path"),
+            "folder".equals(ctx.queryParam("mode")),
+            ctx.queryParam("accept")));
+  }
+
   private void createSchedule(Context ctx) {
     var payload = ctx.bodyAsClass(SchedulePayload.class);
     Principal principal = ctx.attribute("principal");
     var schedule =
         core.createSchedule(
-            payload.automation(),
+            payload.name(),
+            payload.alvo(),
             payload.trigger(),
             payload.params() == null ? Map.of() : payload.params(),
+            payload.opcoes(),
             principal.subject());
     ctx.status(201).json(scheduleView(schedule));
+  }
+
+  private void updateSchedule(Context ctx) {
+    var payload = ctx.bodyAsClass(SchedulePayload.class);
+    var schedule =
+        core.updateSchedule(
+            ctx.pathParam("id"),
+            payload.name(),
+            payload.alvo(),
+            payload.trigger(),
+            payload.params() == null ? Map.of() : payload.params(),
+            payload.opcoes());
+    ctx.json(scheduleView(schedule));
+  }
+
+  private void runScheduleNow(Context ctx) {
+    boolean started = core.runScheduleNow(ctx.pathParam("id"));
+    ctx.status(started ? 202 : 409)
+        .json(
+            started
+                ? Map.of("started", true)
+                : Map.of("started", false, "error", "a execucao anterior desta agenda ainda esta rodando"));
   }
 
   private void setScheduleState(Context ctx, boolean enabled) {
@@ -829,11 +877,32 @@ public final class SiaServer implements AutoCloseable {
   private Map<String, Object> scheduleView(com.accord.sia.core.schedule.Schedule schedule) {
     Map<String, Object> view = new LinkedHashMap<>();
     view.put("id", schedule.id());
+    view.put("name", schedule.name());
+    view.put("kind", schedule.options().kind());
     view.put("automation", schedule.target());
     view.put("trigger", schedule.trigger());
+    view.put("params", schedule.params());
+    view.put("rules", schedule.options().rules());
+    view.put("summary", schedule.options().summary());
+    view.put("origin", schedule.options().origin());
     view.put("enabled", schedule.enabled());
     view.put("nextFireAt", schedule.nextFireAt() == null ? null : instant(schedule.nextFireAt()));
     view.put("owner", schedule.owner());
+    view.put("running", core.scheduleRunning(schedule.id()));
+    view.put(
+        "lastResult",
+        core.scheduleLastResult(schedule.id())
+            .map(
+                last -> {
+                  Map<String, Object> l = new LinkedHashMap<>();
+                  l.put("status", last.status());
+                  l.put("message", last.message());
+                  l.put("at", instant(last.at()));
+                  l.put("parts", last.parts());
+                  l.put("attempts", last.attempts());
+                  return l;
+                })
+            .orElse(null));
     return view;
   }
 
@@ -886,9 +955,26 @@ public final class SiaServer implements AutoCloseable {
 
   /** Corpo do {@code POST /api/schedules}. */
   public record SchedulePayload(
+      String name,
+      String kind,
       String automation,
+      String workflow,
       com.accord.sia.core.schedule.Trigger trigger,
-      Map<String, String> params) {}
+      Map<String, String> params,
+      com.accord.sia.core.schedule.ScheduleOptions.Rules rules,
+      java.util.List<com.accord.sia.core.schedule.ScheduleOptions.SummaryItem> summary,
+      String origin) {
+
+    /** Fluxo quando {@code kind=workflow} (aceita o nome em {@code workflow} ou em {@code automation}). */
+    String alvo() {
+      boolean fluxo = com.accord.sia.core.schedule.ScheduleOptions.WORKFLOW.equals(kind);
+      return fluxo && workflow != null && !workflow.isBlank() ? workflow : automation;
+    }
+
+    com.accord.sia.core.schedule.ScheduleOptions opcoes() {
+      return new com.accord.sia.core.schedule.ScheduleOptions(kind, rules, summary, origin);
+    }
+  }
 
   /** Corpo dos endpoints de plugin. */
   public record PluginPathPayload(String path) {}

@@ -135,6 +135,23 @@
         parent.postMessage({ type: "sia:bridge", id: id, method: method || "GET", path: path, body: body }, "*");
       });
     },
+    /**
+     * Abre a tela de Agendas do SIA já preenchida com o que o painel montou. A pessoa só escolhe
+     * quando e as regras. `dados`: { automation, params, name, summary: [{label, value}], replace }.
+     * `replace` (id recebido em sia:init.agenda) atualiza a agenda em vez de criar outra.
+     * Nunca mande senhas em params: o SIA recusa campos sigilosos.
+     */
+    schedule: function (dados) {
+      dados = dados || {};
+      parent.postMessage({
+        type: "sia:schedule",
+        automation: dados.automation,
+        params: dados.params || {},
+        name: dados.name || "",
+        summary: dados.summary || [],
+        replace: dados.replace || null,
+      }, "*");
+    },
     /** Avisa o console que o painel terminou de montar. */
     ready: function () {
       parent.postMessage({ type: "sia:ready" }, "*");
