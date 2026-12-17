@@ -73,14 +73,48 @@ public final class PluginContextFactory {
     return vault;
   }
 
+  /**
+   * Chave reservada da configuracao do plugin: o token que o SIA manda (header {@value
+   * #BRIDGE_HEADER}) em toda chamada que repassa para a ponte local do plugin. A ponte que confere
+   * esse header so atende o SIA, nunca um site aberto no navegador da mesma maquina.
+   */
+  public static final String BRIDGE_TOKEN_KEY = "sia.ponte.token";
+
+  public static final String BRIDGE_HEADER = "X-SIA-Ponte";
+
+  private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
+  private final Map<String, String> bridgeTokens = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /** Token da ponte do plugin (um por plugin, novo a cada vez que o SIA sobe). */
+  public String bridgeToken(String pluginId) {
+    return bridgeTokens.computeIfAbsent(pluginId, id -> {
+      byte[] bytes = new byte[32];
+      RANDOM.nextBytes(bytes);
+      return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    });
+  }
+
   public PluginContext forPlugin(PluginManifest manifest, Map<String, String> config) {
     PermissionGuard guard = new PermissionGuard(manifest.id(), manifest.grantedPermissions());
+    com.accord.sia.api.Configuration base =
+        settings == null
+            ? new MapConfiguration(config)
+            : new LiveConfiguration(manifest, settings, config);
+    String token = bridgeToken(manifest.id());
     return new PluginContext(
         manifest.id(),
         new Slf4jLog(manifest.id()),
-        settings == null
-            ? new MapConfiguration(config)
-            : new LiveConfiguration(manifest, settings, config),
+        new com.accord.sia.api.Configuration() {
+          @Override
+          public java.util.Optional<String> get(String key) {
+            return BRIDGE_TOKEN_KEY.equals(key) ? java.util.Optional.of(token) : base.get(key);
+          }
+
+          @Override
+          public String get(String key, String fallback) {
+            return BRIDGE_TOKEN_KEY.equals(key) ? token : base.get(key, fallback);
+          }
+        },
         new SqliteStorage(database, writer, manifest.id(), clock, guard),
         events,
         new EnvSecretAccess(manifest.id(), guard, vault::lookup),

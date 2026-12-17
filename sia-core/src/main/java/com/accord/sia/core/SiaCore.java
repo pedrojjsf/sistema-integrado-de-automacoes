@@ -164,7 +164,8 @@ public final class SiaCore implements AutoCloseable {
             Clock.systemUTC(),
             new com.accord.sia.core.settings.PluginSettings(
                 databasePath.toAbsolutePath().getParent().resolve("plugin-settings")),
-            new com.accord.sia.core.settings.SecretVault());
+            com.accord.sia.core.settings.SecretVault.comCofre(
+                databasePath.toAbsolutePath().getParent().resolve("segredos.dpapi")));
 
     Path pluginsDirectory = Path.of(config.plugins().directory());
     PluginRegistry registry = new PluginRegistry();
@@ -759,6 +760,27 @@ public final class SiaCore implements AutoCloseable {
 
   public RunRepository repository() {
     return repository;
+  }
+
+  /** Token que o SIA manda para a ponte local do plugin (ver {@link PluginContextFactory}). */
+  public String bridgeToken(String pluginId) {
+    return contexts.bridgeToken(pluginId);
+  }
+
+  private volatile com.accord.sia.core.access.AccessKeys accessKeys;
+
+  /** Chaves de acesso por pessoa (hash no banco, revogaveis). */
+  public com.accord.sia.core.access.AccessKeys accessKeys() {
+    var keys = accessKeys;
+    if (keys == null) {
+      synchronized (this) {
+        if (accessKeys == null) {
+          accessKeys = new com.accord.sia.core.access.AccessKeys(database, writer, Clock.systemUTC());
+        }
+        keys = accessKeys;
+      }
+    }
+    return keys;
   }
 
   public ExecutionEngine engine() {

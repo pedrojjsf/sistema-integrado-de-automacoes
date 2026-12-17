@@ -42,6 +42,7 @@ public final class SiaServer implements AutoCloseable {
   private final String authMode;
   private final Principal anonymous;
   private final java.time.ZoneId zone;
+  private final NavegadorDeArquivos.Limites limitesDeArquivos;
   private final Javalin app;
   /** HTTPS: o conector TLS ja leva host e porta; o start nao cria o conector HTTP padrao. */
   private final boolean https;
@@ -58,6 +59,12 @@ public final class SiaServer implements AutoCloseable {
     this.authMode = authMode;
     this.anonymous = anonymous;
     this.zone = zone;
+    this.limitesDeArquivos =
+        NavegadorDeArquivos.Limites.doSia(
+            core.config().files().roots(),
+            List.of(
+                core.databasePath().toAbsolutePath().getParent(),
+                java.nio.file.Path.of("config").toAbsolutePath()));
     this.https = rede != null && rede.https();
     org.eclipse.jetty.util.ssl.SslContextFactory.Server ssl = https ? Tls.contexto(rede.tls()) : null;
     this.app =
@@ -88,9 +95,12 @@ public final class SiaServer implements AutoCloseable {
 
   public static SiaServer create(SiaConfig config) throws IOException {
     String mode = config.auth().mode().toLowerCase(Locale.ROOT);
-    if (!"dev".equals(mode) && !"none".equals(mode)) {
+    if ("keys".equals(mode)) {
+      mode = "chaves";
+    }
+    if (!"dev".equals(mode) && !"none".equals(mode) && !"chaves".equals(mode)) {
       throw new IllegalStateException(
-          "auth.mode=" + mode + " ainda nao suportado; use none (uso local) ou dev");
+          "auth.mode=" + mode + " ainda nao suportado; use none (uso local), chaves ou dev");
     }
     java.time.ZoneId zone = config.scheduler().zoneId();
     if ("none".equals(mode)) {
@@ -112,7 +122,36 @@ public final class SiaServer implements AutoCloseable {
                 token,
                 Principal.user(
                     definition.subject(), definition.name(), roles(definition.roles()))));
-    return new SiaServer(coreWith(config), principals, mode, null, zone, config.server());
+    if ("dev".equals(mode) && principals.isEmpty()) {
+      throw new IllegalStateException("auth.mode=dev exige ao menos um token em auth.tokens");
+    }
+    SiaCore core = coreWith(config);
+    if ("chaves".equals(mode) && principals.isEmpty()) {
+      chaveInicial(core);
+    }
+    return new SiaServer(core, principals, mode, null, zone, config.server());
+  }
+
+  /**
+   * Modo {@code chaves} sem nenhum administrador: cria a primeira chave de administrador e grava em
+   * {@code data/chave-inicial.txt} (so no computador do SIA). Quem administra entra com ela, cria as
+   * chaves de cada pessoa e apaga o arquivo.
+   */
+  static void chaveInicial(SiaCore core) throws IOException {
+    if (core.accessKeys().activeAdmins() > 0) {
+      return;
+    }
+    var criada = core.accessKeys().create("Administrador (chave inicial)", "admin", "system:sia");
+    java.nio.file.Path pasta = core.databasePath().toAbsolutePath().getParent();
+    java.nio.file.Path arquivo = pasta.resolve("chave-inicial.txt");
+    java.nio.file.Files.writeString(
+        arquivo,
+        "Chave inicial de administrador do SIA (vale ate ser revogada na tela Acessos):\r\n"
+            + criada.secret()
+            + "\r\n\r\nEntre com ela, crie uma chave para cada pessoa e APAGUE este arquivo.\r\n",
+        java.nio.charset.StandardCharsets.UTF_8);
+    org.slf4j.LoggerFactory.getLogger(SiaServer.class)
+        .warn("nenhum administrador: chave inicial gravada em {}", arquivo);
   }
 
   private static boolean loopback(String host) {
@@ -183,6 +222,14 @@ public final class SiaServer implements AutoCloseable {
     app.before("/api/runs/*", ctx -> authorize(ctx, Permission.RUN_READ, Permission.RUN_EXECUTE));
 
     app.get("/", ctx -> ctx.redirect("/index.html"));
+    app.before("/api/me", ctx -> authorize(ctx, Permission.HEALTH_READ, Permission.HEALTH_READ));
+    app.before(
+        "/api/access-keys*",
+        ctx -> authorize(ctx, Permission.ACCESS_MANAGE, Permission.ACCESS_MANAGE));
+    app.get("/api/me", this::me);
+    app.get("/api/access-keys", this::accessKeys);
+    app.post("/api/access-keys", this::createAccessKey);
+    app.post("/api/access-keys/{id}/revoke", this::revokeAccessKey);
     app.get("/api/health", this::health);
     app.get("/api/plugins", this::plugins);
     app.get("/api/plugins/{id}", this::plugin);
@@ -267,6 +314,7 @@ public final class SiaServer implements AutoCloseable {
               .filter(entry -> constantTimeEquals(entry.getKey(), token))
               .map(Map.Entry::getValue)
               .findFirst()
+              .or(() -> core.accessKeys().authenticate(token).map(SiaServer::principalDaChave))
               .orElseThrow(() ->
                   new AuthorizationException(
                       AuthorizationException.Reason.UNAUTHENTICATED, "token ausente ou invalido"));
@@ -275,6 +323,71 @@ public final class SiaServer implements AutoCloseable {
     authorizer.require(principal, required);
     ctx.attribute("principal", principal);
   }
+
+  static Principal principalDaChave(com.accord.sia.core.access.AccessKeys.AccessKey key) {
+    return Principal.user(
+        "chave:" + key.id(), key.name(), Set.of(SiaRole.valueOf(key.role().toUpperCase(Locale.ROOT))));
+  }
+
+  /** Quem esta usando o console agora (para mostrar o nome e o que pode fazer). */
+  private void me(Context ctx) {
+    Principal principal = ctx.attribute("principal");
+    String papel =
+        principal.roles().contains(SiaRole.ADMIN)
+            ? "admin"
+            : principal.roles().contains(SiaRole.OPERATOR) ? "operator" : "viewer";
+    ctx.json(Map.of(
+        "name", principal.displayName() == null ? principal.subject() : principal.displayName(),
+        "role", papel,
+        "auth", authMode,
+        "canManageAccess", principal.can(Permission.ACCESS_MANAGE)));
+  }
+
+  private void accessKeys(Context ctx) {
+    ctx.json(core.accessKeys().list().stream().map(SiaServer::accessKeyView).toList());
+  }
+
+  private void createAccessKey(Context ctx) {
+    var payload = ctx.bodyAsClass(AccessKeyPayload.class);
+    Principal principal = ctx.attribute("principal");
+    var criada = core.accessKeys().create(payload.name(), payload.role(), principal.subject());
+    Map<String, Object> view = new LinkedHashMap<>(accessKeyView(criada.key()));
+    view.put("secret", criada.secret());
+    ctx.header("Cache-Control", "no-store");
+    ctx.status(201).json(view);
+  }
+
+  private void revokeAccessKey(Context ctx) {
+    String id = ctx.pathParam("id");
+    var chave =
+        core.accessKeys().find(id).orElseThrow(() -> new IllegalArgumentException("chave desconhecida: " + id));
+    Principal principal = ctx.attribute("principal");
+    if (("chave:" + id).equals(principal.subject())) {
+      throw new IllegalStateException("voce nao pode revogar a chave que esta usando agora");
+    }
+    if (chave.active() && "admin".equals(chave.role()) && core.accessKeys().activeAdmins() <= 1
+        && principals.isEmpty() && !"none".equals(authMode)) {
+      throw new IllegalStateException("essa e a ultima chave de administrador; crie outra antes");
+    }
+    core.accessKeys().revoke(id);
+    ctx.json(accessKeyView(core.accessKeys().find(id).orElseThrow()));
+  }
+
+  private static Map<String, Object> accessKeyView(com.accord.sia.core.access.AccessKeys.AccessKey key) {
+    Map<String, Object> view = new LinkedHashMap<>();
+    view.put("id", key.id());
+    view.put("name", key.name());
+    view.put("role", key.role());
+    view.put("prefix", key.prefix());
+    view.put("createdAt", key.createdAt() == null ? null : key.createdAt().toString());
+    view.put("lastUsedAt", key.lastUsedAt() == null ? null : key.lastUsedAt().toString());
+    view.put("revokedAt", key.revokedAt() == null ? null : key.revokedAt().toString());
+    view.put("active", key.active());
+    return view;
+  }
+
+  /** Corpo do {@code POST /api/access-keys}. */
+  record AccessKeyPayload(String name, String role) {}
 
   /**
    * Os arquivos da tela do plugin (GET em {@code /api/plugins/{id}/ui/...}) carregam num iframe,
@@ -563,7 +676,10 @@ public final class SiaServer implements AutoCloseable {
         java.net.URI.create(
             "http://127.0.0.1:" + ui.bridge() + "/" + rota + (query == null ? "" : "?" + query));
     var pedido =
-        java.net.http.HttpRequest.newBuilder(alvo).timeout(java.time.Duration.ofMinutes(10));
+        java.net.http.HttpRequest.newBuilder(alvo)
+            .timeout(java.time.Duration.ofMinutes(10))
+            // so o SIA conhece: a ponte que confere isto nao atende sites abertos no navegador
+            .header(com.accord.sia.core.context.PluginContextFactory.BRIDGE_HEADER, core.bridgeToken(id));
     if ("POST".equalsIgnoreCase(ctx.method().name())) {
       String tipo = ctx.contentType();
       pedido.header("Content-Type", tipo == null ? "application/json" : tipo);
@@ -820,7 +936,8 @@ public final class SiaServer implements AutoCloseable {
         NavegadorDeArquivos.listar(
             ctx.queryParam("path"),
             "folder".equals(ctx.queryParam("mode")),
-            ctx.queryParam("accept")));
+            ctx.queryParam("accept"),
+            limitesDeArquivos));
   }
 
   private void createSchedule(Context ctx) {

@@ -35,6 +35,62 @@ components:
       properties:
         error:
           type: string
+    Me:
+      type: object
+      properties:
+        name:
+          type: string
+        role:
+          type: string
+          enum: [viewer, operator, admin]
+        auth:
+          type: string
+          enum: [none, dev, chaves]
+        canManageAccess:
+          type: boolean
+    AccessKey:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum: [viewer, operator, admin]
+        prefix:
+          type: string
+          description: comeco da chave, para reconhecer (a chave inteira nunca volta)
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+        active:
+          type: boolean
+    AccessKeyCreated:
+      allOf:
+        - $ref: '#/components/schemas/AccessKey'
+        - type: object
+          properties:
+            secret:
+              type: string
+              description: a chave; so aparece nesta resposta
+    AccessKeyRequest:
+      type: object
+      required: [name, role]
+      properties:
+        name:
+          type: string
+        role:
+          type: string
+          enum: [viewer, operator, admin]
     Health:
       type: object
       properties:
@@ -46,7 +102,7 @@ components:
           example: 1.0.0
         auth:
           type: string
-          enum: [none, dev]
+          enum: [none, dev, chaves]
         plugins:
           type: integer
           description: plugins carregados
@@ -490,6 +546,65 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+  /api/me:
+    get:
+      tags: [painel]
+      summary: Quem esta usando o console
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+  /api/access-keys:
+    get:
+      tags: [acessos]
+      summary: Lista as chaves de acesso (sem o valor)
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccessKey'
+    post:
+      tags: [acessos]
+      summary: Cria uma chave para uma pessoa (o valor so volta aqui)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccessKeyRequest'
+      responses:
+        '201':
+          description: criada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessKeyCreated'
+  /api/access-keys/{id}/revoke:
+    post:
+      tags: [acessos]
+      summary: Revoga a chave na hora
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: revogada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessKey'
+        '409':
+          description: a propria chave ou a ultima de administrador
   /api/plugins:
     get:
       tags: [plugins]

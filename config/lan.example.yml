@@ -1,12 +1,13 @@
 # Exemplo para acessar o SIA de outro dispositivo da mesma rede.
-# Copie para config/lan.yml (esse arquivo fica fora do git) e troque a chave.
+# Copie para config/lan.yml (esse arquivo fica fora do git).
 #
 #   siad.cmd config\lan.yml        (primeiro plano)
 #   (ou) copie para config\local.yml se preferir o sia.cmd start
 #
 # Segurança: com host 0.0.0.0 o daemon sai da maquina, então auth.mode=none é
-# recusado pelo próprio SIA. Aqui usa-se auth.mode=dev com uma chave estática:
-# quem abrir o endereço precisa informar essa chave na tela de entrada.
+# recusado pelo próprio SIA. Aqui usa-se auth.mode=chaves: uma chave por pessoa,
+# criada e revogada na tela Acessos. Na primeira subida o SIA grava a chave de
+# administrador em data/chave-inicial.txt (apague depois de criar as chaves).
 server:
   host: 0.0.0.0
   port: 8080
@@ -27,12 +28,17 @@ scheduler:
   zone: America/Sao_Paulo
 
 auth:
-  mode: dev
-  tokens:
-    # troque por uma chave longa e aleatória (ex.: 32+ caracteres)
-    troque-esta-chave:
-      subject: operador
-      name: Operador
-      roles: [ADMIN]
+  mode: chaves
+  # Modo antigo, com chaves fixas aqui (continua aceito, junto com as da tela Acessos):
+  # mode: dev
+  # tokens:
+  #   troque-esta-chave:
+  #     subject: operador
+  #     name: Operador
+  #     roles: [ADMIN]
+
+# Pastas que o "Selecionar arquivo/pasta" mostra para quem esta em outro PC.
+# files:
+#   roots: [C:/accord]
 
 processes: {}

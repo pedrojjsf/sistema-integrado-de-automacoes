@@ -10,10 +10,36 @@ export interface Error {
   error?: string;
 }
 
+export interface Me {
+  name?: string;
+  role?: "viewer" | "operator" | "admin";
+  auth?: "none" | "dev" | "chaves";
+  canManageAccess?: boolean;
+}
+
+export interface AccessKey {
+  id?: string;
+  name?: string;
+  role?: "viewer" | "operator" | "admin";
+  prefix?: string;
+  createdAt?: string;
+  lastUsedAt?: string | null;
+  revokedAt?: string | null;
+  active?: boolean;
+}
+
+export interface AccessKeyCreated {
+}
+
+export interface AccessKeyRequest {
+  name: string;
+  role: "viewer" | "operator" | "admin";
+}
+
 export interface Health {
   status?: string;
   version?: string;
-  auth?: "none" | "dev";
+  auth?: "none" | "dev" | "chaves";
   plugins?: number;
   running?: number;
   failures?: string[];

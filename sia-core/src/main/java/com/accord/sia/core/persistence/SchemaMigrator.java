@@ -25,7 +25,8 @@ public final class SchemaMigrator {
           "/schema/V4__schedule_params.sql",
           "/schema/V5__workflow_definition.sql",
           "/schema/V6__schedule_options.sql",
-          "/schema/V7__schedule_state.sql");
+          "/schema/V7__schedule_state.sql",
+          "/schema/V8__access_key.sql");
 
   public void migrate(Database database) {
     try (Connection connection = database.connection()) {
