@@ -11,13 +11,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 /**
- * Cofre de segredos do SIA: as variaveis {@code SIA_SECRET_*} do ambiente, mais o que foi definido
- * pelo console nesta execucao.
+ * Cofre de segredos do SIA: o que foi definido pelo console (cifrado com DPAPI em {@code
+ * data/segredos.dpapi}), mais as variaveis {@code SIA_SECRET_*} do ambiente.
  *
- * <p>Ao definir um segredo pelo console, o valor vale na hora (memoria) e, no Windows, tambem e
- * gravado como variavel de ambiente <em>do usuario</em> (sem precisar de administrador), para
- * continuar valendo depois de reiniciar o SIA. O valor vai pela entrada padrao do PowerShell, nunca
- * pela linha de comando, e nunca e registrado em log.
+ * <p>Ao definir um segredo pelo console, o valor vale na hora (memoria) e, no Windows, e gravado
+ * cifrado com o DPAPI do usuario: so ele, nesta maquina, abre. Se o mesmo segredo existia como
+ * variavel de ambiente do usuario (texto puro, jeito antigo), ela e removida. O valor vai pela
+ * entrada padrao do PowerShell, nunca pela linha de comando, e nunca e registrado em log.
  */
 public final class SecretVault {
 
@@ -32,6 +32,62 @@ public final class SecretVault {
 
   public SecretVault() {
     this(System::getenv, SecretVault::persistirNoWindows);
+  }
+
+  /** O cofre do SIA: DPAPI no Windows; fora dele, so ambiente e memoria. */
+  public static SecretVault comCofre(java.nio.file.Path arquivo) {
+    if (!DpapiStore.available()) {
+      return new SecretVault(System::getenv, (chave, valor) -> false);
+    }
+    return comCofre(new DpapiStore(arquivo), System::getenv, SecretVault::removerDoAmbiente);
+  }
+
+  /** Remove a variavel de ambiente do usuario (trocavel nos testes). */
+  public interface EnvRemover {
+    void remove(String envKey);
+  }
+
+  static SecretVault comCofre(DpapiStore store, Function<String, String> environment, EnvRemover remover) {
+    Map<String, String> guardados = store.loadAll();
+    SecretVault vault =
+        new SecretVault(
+            chave -> {
+              String valor = guardados.get(chave);
+              return valor != null ? valor : environment.apply(chave);
+            },
+            (chave, valor) -> {
+              if (!store.save(chave, valor)) {
+                return false;
+              }
+              if (environment.apply(chave) != null) {
+                remover.remove(chave);
+              }
+              return true;
+            });
+    return vault;
+  }
+
+  static void removerDoAmbiente(String envKey) {
+    if (!envKey.matches("[A-Z0-9_]+")) {
+      return;
+    }
+    try {
+      Process process =
+          new ProcessBuilder(
+                  "powershell.exe",
+                  "-NoProfile",
+                  "-NonInteractive",
+                  "-Command",
+                  "[Environment]::SetEnvironmentVariable('" + envKey + "',$null,'User')")
+              .redirectErrorStream(true)
+              .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+              .start();
+      process.waitFor(30, TimeUnit.SECONDS);
+    } catch (IOException error) {
+      // fica a variavel antiga; o cofre tem prioridade na leitura
+    } catch (InterruptedException error) {
+      Thread.currentThread().interrupt();
+    }
   }
 
   public SecretVault(Function<String, String> environment, Persister persister) {

@@ -25,6 +25,54 @@ final class NavegadorDeArquivos {
 
   static final int LIMITE = 500;
 
+  /**
+   * O que pode ser mostrado.
+   *
+   * @param raizes pastas liberadas; vazio libera as unidades
+   * @param protegidas nunca listadas nem abertas (sistema, banco e configuracao do SIA)
+   */
+  record Limites(List<Path> raizes, List<Path> protegidas) {
+    static final Limites LIVRE = new Limites(List.of(), List.of());
+
+    Limites {
+      raizes = raizes.stream().map(Limites::real).toList();
+      protegidas = protegidas.stream().map(Limites::real).toList();
+    }
+
+    /** Padrao do SIA: pastas do Windows e as do proprio SIA ficam de fora. */
+    static Limites doSia(List<String> raizes, List<Path> doSia) {
+      List<Path> protegidas = new ArrayList<>(doSia);
+      for (String variavel : List.of("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA")) {
+        String valor = System.getenv(variavel);
+        if (valor != null && !valor.isBlank()) {
+          protegidas.add(Path.of(valor));
+        }
+      }
+      return new Limites(raizes.stream().map(r -> Path.of(r.trim())).toList(), protegidas);
+    }
+
+    private static Path real(Path p) {
+      Path absoluto = p.toAbsolutePath().normalize();
+      try {
+        return absoluto.toRealPath();
+      } catch (IOException | SecurityException e) {
+        return absoluto;
+      }
+    }
+
+    boolean liberada(Path real) {
+      return raizes.isEmpty() || raizes.stream().anyMatch(real::startsWith);
+    }
+
+    boolean protegida(Path real) {
+      return protegidas.stream().anyMatch(real::startsWith);
+    }
+
+    boolean ehRaiz(Path real) {
+      return raizes.stream().anyMatch(real::equals);
+    }
+  }
+
   private NavegadorDeArquivos() {}
 
   /**
@@ -34,11 +82,23 @@ final class NavegadorDeArquivos {
    * @param aceitar extensoes aceitas, ex. ".pfx,.p12" (vazio: todas)
    */
   static Map<String, Object> listar(String caminho, boolean soPastas, String aceitar) {
+    return listar(caminho, soPastas, aceitar, Limites.LIVRE);
+  }
+
+  static Map<String, Object> listar(String caminho, boolean soPastas, String aceitar, Limites limites) {
     Map<String, Object> view = new LinkedHashMap<>();
     List<Map<String, Object>> itens = new ArrayList<>();
     if (caminho == null || caminho.isBlank()) {
-      for (File raiz : File.listRoots()) {
-        itens.add(item(raiz.getPath(), raiz.getPath(), true));
+      if (limites.raizes().isEmpty()) {
+        for (File raiz : File.listRoots()) {
+          itens.add(item(raiz.getPath(), raiz.getPath(), true));
+        }
+      } else {
+        for (Path raiz : limites.raizes()) {
+          if (Files.isDirectory(raiz)) {
+            itens.add(item(raiz.toString(), raiz.toString(), true));
+          }
+        }
       }
       view.put("path", "");
       view.put("parent", null);
@@ -57,6 +117,14 @@ final class NavegadorDeArquivos {
     }
     if (pasta == null || !Files.isDirectory(pasta)) {
       throw new IllegalArgumentException("pasta nao encontrada: " + caminho);
+    }
+    // caminho real: um atalho (junction) nao leva para fora das pastas liberadas
+    pasta = Limites.real(pasta);
+    if (!limites.liberada(pasta)) {
+      throw new IllegalArgumentException("essa pasta esta fora das pastas liberadas no SIA");
+    }
+    if (limites.protegida(pasta)) {
+      throw new IllegalArgumentException("essa pasta e protegida (sistema ou dados do SIA)");
     }
     Set<String> extensoes =
         Arrays.stream((aceitar == null ? "" : aceitar).split(","))
@@ -78,7 +146,9 @@ final class NavegadorDeArquivos {
           continue;
         }
         if (Files.isDirectory(p)) {
-          pastas.add(p);
+          if (!limites.protegida(Limites.real(p))) {
+            pastas.add(p);
+          }
         } else if (!soPastas && aceito(nome, extensoes)) {
           arquivos.add(p);
         }
@@ -93,7 +163,8 @@ final class NavegadorDeArquivos {
     pastas.forEach(p -> itens.add(item(p.getFileName().toString(), p.toString(), true)));
     arquivos.forEach(p -> itens.add(item(p.getFileName().toString(), p.toString(), false)));
     view.put("path", pasta.toString());
-    view.put("parent", pasta.getParent() == null ? "" : pasta.getParent().toString());
+    boolean noTopo = limites.ehRaiz(pasta) || pasta.getParent() == null || !limites.liberada(pasta.getParent());
+    view.put("parent", noTopo ? "" : pasta.getParent().toString());
     view.put("entries", itens);
     view.put("truncated", cortado);
     return view;

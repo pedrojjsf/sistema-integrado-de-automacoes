@@ -8,5 +8,7 @@ public enum Permission {
   RUN_EXECUTE,
   RUN_CANCEL,
   PLUGIN_MANAGE,
-  SCHEDULE_MANAGE
+  SCHEDULE_MANAGE,
+  /** Criar e revogar chaves de acesso (so administrador). */
+  ACCESS_MANAGE
 }

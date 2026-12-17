@@ -31,8 +31,14 @@ maintenance:
 #     user: avisos@seudominio.com.br
 #     to: [escritorio@seudominio.com.br]
 
+# Pastas que o "Selecionar arquivo/pasta" das agendas mostra (vazio: todas as unidades).
+# Pastas do Windows e as do SIA (data, config) nunca aparecem.
+# files:
+#   roots: [C:/accord]
+
 auth:
   # none: sem login. So e aceito com bind em loopback (127.0.0.1/localhost).
+  # chaves: uma chave por pessoa, criada e revogada na tela Acessos (use este para a rede).
   # A autenticacao de verdade acontece dentro de cada automacao (ex.: certificado digital).
   # Para exigir chave, use mode: dev e preencha tokens.
   mode: none

@@ -126,13 +126,14 @@ por mensagens — o resultado volta com valores, mas o histórico continua guard
 Dá para abrir o console no celular ou em outro PC da mesma rede. O SIA **não** sobe aberto assim:
 `auth.mode: none` só é aceito em loopback, então para sair da máquina é preciso uma chave.
 
-1. Copie o exemplo e troque a chave:
+1. Copie o exemplo:
 
    ```bat
    copy config\lan.example.yml config\lan.yml
    ```
 
-2. Edite `config\lan.yml`: `server.host: 0.0.0.0` e `auth.tokens` com uma chave longa e aleatória.
+2. Edite `config\lan.yml`: `server.host: 0.0.0.0` e `auth.mode: chaves` (sem `auth.tokens`). Na
+   primeira subida, o SIA grava uma chave de administrador em `data\chave-inicial.txt`.
 
 3. Suba com esse config:
 
@@ -148,9 +149,14 @@ Dá para abrir o console no celular ou em outro PC da mesma rede. O SIA **não**
      -LocalPort 8080 -Action Allow -Profile Private
    ```
 
-5. Abra `http://SEU-IP:8080` no outro dispositivo e informe a chave.
+5. Abra `http://SEU-IP:8080` no outro dispositivo e entre com a chave inicial. Em **Acessos**, crie
+   uma chave para cada pessoa (Acompanha, Opera ou Administra), entregue a cada uma e **apague**
+   `data\chave-inicial.txt`. Para quem sair do escritório ou perder a chave: **Revogar**, que vale
+   na hora.
 
-As regras de papel valem normalmente — dá para dar `VIEWER` a quem só precisa acompanhar.
+No banco fica só o hash de cada chave; o histórico mostra o nome de quem executou. O modo antigo
+(`auth.mode: dev`, chaves fixas em `auth.tokens`) continua funcionando, e as chaves criadas em
+Acessos valem junto: dá para migrar aos poucos e depois trocar para `chaves`.
 
 O computador onde o SIA roda é o servidor: as automações, o certificado e o navegador com a
 extensão ficam nele. Painéis de plugin com ponte local (`ui.bridge`) funcionam de qualquer PC — o
@@ -240,6 +246,22 @@ npm run types
 - **Processos filhos não herdam segredos**: o ambiente é sanitizado (variáveis `SIA_SECRET_*`
   são removidas) antes de subir qualquer executável.
 - Permissões por papel e deny-by-default para `storage`, `secrets` e `process`.
+- **Chave por pessoa** (`auth.mode: chaves`): só o hash SHA-256 fica no banco; revogar vale na hora;
+  não dá para revogar a própria chave nem ficar sem administrador.
+- **Segredos cifrados com DPAPI**: o que é definido pelo console vai para `data\segredos.dpapi`,
+  que só o mesmo usuário do Windows, nesta máquina, consegue abrir (copiar o arquivo para outro PC
+  não revela nada). A variável de ambiente antiga do mesmo segredo, em texto puro, é removida.
+- **Selecionar arquivo/pasta** nunca mostra as pastas do Windows nem as do SIA (`data`, `config`).
+  Para limitar a pastas específicas:
+
+  ```yaml
+  files:
+    roots: [C:/accord, D:/clientes]
+  ```
+
+- **Ponte local do plugin**: o SIA manda um token (header `X-SIA-Ponte`, novo a cada subida) em toda
+  chamada que repassa; a ponte que confere o token não atende sites abertos no navegador do PC do
+  SIA, mesmo escutando em `127.0.0.1`.
 
 ## Módulos
 

@@ -177,6 +177,21 @@ O console repassa a chamada para `/api/plugins/{id}/bridge/<rota>`; o SIA confer
 de outro PC vão no corpo (base64; limite de 32 MB por requisição). `sia:init` traz `local`: com
 `true`, abrir uma janela no PC do SIA (como o explorador do Windows) aparece para quem clicou.
 
+### Proteja a ponte com o token do SIA
+
+A ponte escuta em `127.0.0.1`, mas **qualquer site aberto no navegador do PC do SIA alcança
+`127.0.0.1`**. Por isso o SIA manda, em toda chamada repassada, o header `X-SIA-Ponte` com um token
+que só ele e o plugin conhecem (novo a cada subida). O plugin recebe o token na configuração:
+
+```java
+String token = context.config().get("sia.ponte.token").orElse(null); // null: SIA antigo
+```
+
+Na ponte, atenda as rotas do painel só quando o header bate com o token (compare em tempo
+constante), não responda com `Access-Control-Allow-Origin: *` e recuse `Origin` desconhecido.
+Rotas chamadas por uma extensão do navegador podem aceitar a origem `chrome-extension://...` dela.
+O plugin e-CAC (`EcacSessionBridgeServer`) é o exemplo de referência.
+
 ## Agendar pelo painel
 
 Plugins com muitas opções não cabem num formulário genérico. O painel monta a consulta (como faria

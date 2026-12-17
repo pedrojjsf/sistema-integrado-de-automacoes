@@ -19,7 +19,22 @@ public record SiaConfig(
     Execution execution,
     Map<String, ProcessSpec> processes,
     Maintenance maintenance,
-    Notifications notifications) {
+    Notifications notifications,
+    Files files) {
+
+  /** Compatibilidade: sem a secao {@code files}, todas as unidades (menos as pastas protegidas). */
+  public SiaConfig(
+      Server server,
+      Database database,
+      Plugins plugins,
+      Auth auth,
+      Scheduler scheduler,
+      Execution execution,
+      Map<String, ProcessSpec> processes,
+      Maintenance maintenance,
+      Notifications notifications) {
+    this(server, database, plugins, auth, scheduler, execution, processes, maintenance, notifications, null);
+  }
 
   /** Compatibilidade: sem as secoes {@code maintenance} e {@code notifications}, os padroes. */
   public SiaConfig(
@@ -30,7 +45,7 @@ public record SiaConfig(
       Scheduler scheduler,
       Execution execution,
       Map<String, ProcessSpec> processes) {
-    this(server, database, plugins, auth, scheduler, execution, processes, null, null);
+    this(server, database, plugins, auth, scheduler, execution, processes, null, null, null);
   }
 
   /** Compatibilidade: sem a secao {@code scheduler}, o fuso padrao e o de Brasilia. */
@@ -172,6 +187,20 @@ public record SiaConfig(
     processes = processes == null ? Map.of() : Map.copyOf(processes);
     maintenance = maintenance == null ? new Maintenance(null, null, null) : maintenance;
     notifications = notifications == null ? new Notifications(null) : notifications;
+    files = files == null ? new Files(null) : files;
+  }
+
+  /**
+   * O que o botao "Selecionar arquivo/pasta" das agendas pode mostrar do computador do SIA.
+   *
+   * @param roots pastas liberadas (ex.: {@code C:/accord}, {@code D:/clientes}); vazio mostra
+   *     todas as unidades. Em qualquer caso, pastas do sistema e as do proprio SIA (banco,
+   *     configuracao) ficam de fora.
+   */
+  public record Files(List<String> roots) {
+    public Files {
+      roots = roots == null ? List.of() : roots.stream().filter(r -> r != null && !r.isBlank()).toList();
+    }
   }
 
   /**

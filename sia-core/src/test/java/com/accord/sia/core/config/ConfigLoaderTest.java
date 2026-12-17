@@ -16,10 +16,19 @@ class ConfigLoaderTest {
         new ConfigLoader().read(java.nio.file.Path.of("..", "config", "lan.example.yml"));
 
     assertThat(config.server().host()).isEqualTo("0.0.0.0");
-    assertThat(config.auth().mode()).isEqualTo("dev");
-    assertThat(config.auth().tokens()).hasSize(1);
-    assertThat(config.auth().tokens().values())
-        .allSatisfy(token -> assertThat(token.roles()).contains("ADMIN"));
+    // uma chave por pessoa (tela Acessos); nenhuma chave fixa no arquivo versionado
+    assertThat(config.auth().mode()).isEqualTo("chaves");
+    assertThat(config.auth().tokens()).isEmpty();
+    assertThat(config.files().roots()).isEmpty();
+  }
+
+  @Test
+  void exemploLocalTemManutencaoEPastas() throws IOException {
+    SiaConfig config = new ConfigLoader().read(java.nio.file.Path.of("..", "config", "local.yml"));
+    assertThat(config.auth().mode()).isEqualTo("none");
+    assertThat(config.maintenance().backupKeep()).isEqualTo(7);
+    assertThat(new ConfigLoader().parse("files:\n  roots: [C:/accord, ' ']\n").files().roots())
+        .containsExactly("C:/accord");
   }
 
   @Test
