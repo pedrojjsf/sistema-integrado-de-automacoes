@@ -31,6 +31,55 @@ sia.cmd run hello.say
 
 No Linux/macOS: `bin/sia start|stop|status` e `bin/siad` (equivalentes `.sh`).
 
+### Manter no ar (sem administrador)
+
+`sia.cmd start` abre uma janela: fechá-la derruba o SIA. Para uso contínuo, use o supervisor, que
+roda sem janela e sobe o SIA de novo se ele cair (esperando cada vez mais se ele cair logo ao subir):
+
+```bat
+:: liga o início automático (atalho na pasta Inicializar do usuário) e já sobe o SIA
+bin\inicio-automatico.cmd agora
+
+:: parar de verdade (o supervisor vê o aviso e não reinicia)
+bin\parar-sia.cmd
+
+:: desligar o início automático
+bin\inicio-automatico.cmd remover
+```
+
+O supervisor usa `config\lan.yml` se existir, senão `config\local.yml`, e registra cada subida e
+queda em `logs\supervisor.log`. Variáveis de ambiente (ex.: `SIA_TLS_SENHA`) definidas com `setx`
+valem para ele.
+
+### O que o SIA faz sozinho
+
+- **Execução interrompida**: se o SIA cair com execuções rodando, ao subir elas ficam como
+  `INTERRUPTED` (código `SIA_RESTARTED`) no histórico, em vez de "rodando" para sempre.
+- **Agendas**: o último resultado de cada agenda fica no banco e volta depois de reiniciar. Um lote
+  em partes (`sia.continuar`) que estava no meio continua de onde parou, respeitando a espera que
+  faltava; uma execução simples interrompida roda de novo só no próximo horário. Campo sigiloso da
+  rotina nunca é gravado.
+- **Cópia do banco**: uma por dia em `data\backups\sia-AAAAMMDD.db` (as 7 mais recentes ficam).
+  Para restaurar: pare o SIA e copie o arquivo por cima de `data\sia.db`.
+- **Limpeza**: execuções terminadas há mais de 180 dias (e o log delas) são apagadas.
+- **Aviso de agenda com falha por e-mail** (opcional): depois de esgotar as novas tentativas, no
+  máximo um e-mail por agenda por hora. Só vai o nome da agenda, a rotina, o motivo e a hora.
+
+```yaml
+maintenance:
+  backup-keep: 7          # 0 desliga a cópia
+  runs-keep-days: 180     # 0 guarda tudo
+  # backup-directory: D:/copias-sia
+
+notifications:
+  email:
+    host: smtp.seudominio.com.br
+    security: ssl         # ssl (465) ou starttls (587)
+    user: avisos@seudominio.com.br
+    to: [escritorio@seudominio.com.br]
+    # a senha nunca vai no YAML: setx SIA_SMTP_SENHA "..." (ou password-env: OUTRA_VARIAVEL)
+```
+
 ### Adicionar um plugin
 
 A interface (`http://127.0.0.1:8080`) não instala plugins — a instalação é por API:

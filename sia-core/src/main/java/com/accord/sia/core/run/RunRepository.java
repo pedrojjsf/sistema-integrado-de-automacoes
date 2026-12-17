@@ -100,6 +100,57 @@ public final class RunRepository {
     });
   }
 
+  /**
+   * Execucoes que ficaram como RUNNING de uma vida anterior do SIA (janela fechada, queda, PC
+   * desligado). So' e' seguro chamar na subida, com a trava de instancia ja tomada: nada desta vida
+   * esta rodando ainda.
+   *
+   * @return quantas foram marcadas como INTERRUPTED
+   */
+  public int interruptOrphans() {
+    long now = clock.millis();
+    String sql =
+        """
+        UPDATE run SET status = ?, finished_at = ?, error_code = 'SIA_RESTARTED',
+               message = 'o SIA foi encerrado enquanto esta execucao rodava'
+        WHERE status = ?
+        """;
+    return writer.write(() -> {
+      try (Connection connection = database.connection();
+          PreparedStatement statement = connection.prepareStatement(sql)) {
+        statement.setString(1, RunStatus.INTERRUPTED.name());
+        statement.setLong(2, now);
+        statement.setString(3, RunStatus.RUNNING.name());
+        return statement.executeUpdate();
+      }
+    });
+  }
+
+  /**
+   * Apaga execucoes terminadas antes de {@code cutoff} e o log delas. Execucao em andamento nunca
+   * e' apagada.
+   *
+   * @return quantas execucoes foram apagadas
+   */
+  public int purgeFinishedBefore(Instant cutoff) {
+    long limite = cutoff.toEpochMilli();
+    String filtro = "status <> 'RUNNING' AND COALESCE(finished_at, started_at) < ?";
+    return writer.write(() -> {
+      try (Connection connection = database.connection()) {
+        try (PreparedStatement logs =
+            connection.prepareStatement(
+                "DELETE FROM run_log WHERE run_id IN (SELECT id FROM run WHERE " + filtro + ")")) {
+          logs.setLong(1, limite);
+          logs.executeUpdate();
+        }
+        try (PreparedStatement runs = connection.prepareStatement("DELETE FROM run WHERE " + filtro)) {
+          runs.setLong(1, limite);
+          return runs.executeUpdate();
+        }
+      }
+    });
+  }
+
   public void appendLog(RunId runId, String level, String eventCode, String message) {
     long now = clock.millis();
     String sql =

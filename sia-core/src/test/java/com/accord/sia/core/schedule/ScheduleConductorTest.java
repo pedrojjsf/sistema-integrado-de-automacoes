@@ -188,4 +188,128 @@ class ScheduleConductorTest {
     var r = new ScheduleConductor.Result("SUCCESS", false, null, Map.of(ScheduleConductor.CONTINUAR, "nao e json"));
     assertThat(ScheduleConductor.continuation(r)).isEmpty();
   }
+
+  /** Estado gravado em memória, no lugar do banco. */
+  private static final class EstadoEmMemoria implements ScheduleConductor.StateStore {
+    final Map<String, ScheduleConductor.Stored> dados = new java.util.concurrent.ConcurrentHashMap<>();
+
+    @Override
+    public void save(String id, ScheduleConductor.LastResult result, Map<String, String> pending) {
+      dados.put(id, new ScheduleConductor.Stored(result, pending));
+    }
+
+    @Override
+    public Map<String, ScheduleConductor.Stored> loadAll() {
+      return Map.copyOf(dados);
+    }
+
+    @Override
+    public void delete(String id) {
+      dados.remove(id);
+    }
+  }
+
+  private static void esperarTerminar(ScheduleConductor c, String id) throws InterruptedException {
+    for (int i = 0; i < 250 && c.running(id); i++) {
+      Thread.sleep(20);
+    }
+    assertThat(c.running(id)).isFalse();
+  }
+
+  @Test
+  void gravaOEstadoECadaParteSemSobrarPendencia() {
+    EstadoEmMemoria estado = new EstadoEmMemoria();
+    List<Map<String, String>> vistos = new ArrayList<>();
+    AtomicInteger n = new AtomicInteger();
+    Schedule s = agenda(new ScheduleOptions.Rules(true, 0, 10, true));
+    ScheduleConductor c =
+        new ScheduleConductor(
+            (schedule, params) -> {
+              if (n.incrementAndGet() == 1) {
+                return new ScheduleConductor.Result(
+                    "SUCCESS", false, null, Map.of(ScheduleConductor.CONTINUAR, "{\"loteAcao\":\"continuar\"}"));
+              }
+              vistos.add(Map.copyOf(estado.dados.get("a1").pending()));
+              return new ScheduleConductor.Result("SUCCESS", false, "fim", Map.of());
+            },
+            id -> Optional.of(s),
+            d -> {},
+            null,
+            null,
+            estado);
+
+    c.launchNow(s);
+
+    // durante a 2a parte, a continuação estava gravada; no fim, não sobra nada pendente
+    assertThat(vistos).containsExactly(Map.of("loteAcao", "continuar"));
+    assertThat(estado.dados.get("a1").result().status()).isEqualTo("SUCCESS");
+    assertThat(estado.dados.get("a1").pending()).isEmpty();
+  }
+
+  @Test
+  void retomaLoteQueAguardavaQuandoOSiaParou() throws Exception {
+    EstadoEmMemoria estado = new EstadoEmMemoria();
+    java.time.Instant agora = java.time.Instant.parse("2026-12-17T10:00:00Z");
+    estado.save(
+        "a1",
+        new ScheduleConductor.LastResult("WAITING", "aguardando", agora.plus(Duration.ofMinutes(10)), 3, 0),
+        Map.of("loteAcao", "continuar"));
+    List<Map<String, String>> chamadas = new ArrayList<>();
+    List<Duration> pausas = new java.util.concurrent.CopyOnWriteArrayList<>();
+    Schedule s = agenda(new ScheduleOptions.Rules(true, 0, 10, true));
+    ScheduleConductor c =
+        new ScheduleConductor(
+            (schedule, params) -> {
+              chamadas.add(new LinkedHashMap<>(params));
+              return new ScheduleConductor.Result("SUCCESS", false, "fim", Map.of());
+            },
+            id -> Optional.of(s),
+            pausas::add,
+            java.time.Clock.fixed(agora, java.time.ZoneOffset.UTC),
+            null,
+            estado);
+
+    // o último resultado volta mesmo antes de retomar
+    assertThat(c.lastResult("a1")).get().extracting(ScheduleConductor.LastResult::status).isEqualTo("WAITING");
+
+    assertThat(c.resumeInterrupted()).isEqualTo(1);
+    esperarTerminar(c, "a1");
+
+    assertThat(pausas).containsExactly(Duration.ofMinutes(10));
+    assertThat(chamadas).hasSize(1);
+    assertThat(chamadas.get(0)).containsEntry("loteAcao", "continuar");
+    assertThat(c.lastResult("a1")).get().extracting(ScheduleConductor.LastResult::parts).isEqualTo(4);
+    assertThat(estado.dados.get("a1").pending()).isEmpty();
+  }
+
+  @Test
+  void execucaoSimplesInterrompidaNaoRodaDeNovoSozinha() {
+    EstadoEmMemoria estado = new EstadoEmMemoria();
+    estado.save("a1", new ScheduleConductor.LastResult("RUNNING", null, null, 1, 0), Map.of());
+    estado.save(
+        "desligada",
+        new ScheduleConductor.LastResult("WAITING", null, null, 2, 0),
+        Map.of("loteAcao", "continuar"));
+    AtomicInteger n = new AtomicInteger();
+    Schedule s = agenda(new ScheduleOptions.Rules(true, 0, 10, true));
+    ScheduleConductor c =
+        new ScheduleConductor(
+            (schedule, params) -> {
+              n.incrementAndGet();
+              return new ScheduleConductor.Result("SUCCESS", false, null, Map.of());
+            },
+            id -> "a1".equals(id) ? Optional.of(s) : Optional.of(s.withEnabled(false)),
+            d -> {},
+            null,
+            null,
+            estado);
+
+    assertThat(c.resumeInterrupted()).isZero();
+
+    assertThat(n).hasValue(0);
+    assertThat(c.lastResult("a1")).get().extracting(ScheduleConductor.LastResult::status).isEqualTo("INTERRUPTED");
+    assertThat(c.lastResult("desligada")).get().extracting(ScheduleConductor.LastResult::status).isEqualTo("INTERRUPTED");
+    c.forget("a1");
+    assertThat(estado.dados).doesNotContainKey("a1");
+  }
 }

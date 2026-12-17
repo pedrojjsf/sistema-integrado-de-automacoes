@@ -72,8 +72,44 @@ public final class ScheduleConductor {
     }
   }
 
+  /** Onde o estado de cada agenda fica gravado (no SIA, a tabela {@code schedule_state}). */
+  public interface StateStore {
+    /** {@code pending}: parâmetros da próxima parte, quando a execução em partes não terminou. */
+    void save(String scheduleId, LastResult result, Map<String, String> pending);
+
+    Map<String, Stored> loadAll();
+
+    void delete(String scheduleId);
+
+    StateStore NONE =
+        new StateStore() {
+          @Override
+          public void save(String scheduleId, LastResult result, Map<String, String> pending) {}
+
+          @Override
+          public Map<String, Stored> loadAll() {
+            return Map.of();
+          }
+
+          @Override
+          public void delete(String scheduleId) {}
+        };
+  }
+
+  /** Estado gravado de uma agenda. */
+  public record Stored(LastResult result, Map<String, String> pending) {
+    public Stored {
+      pending = pending == null ? Map.of() : Map.copyOf(pending);
+    }
+  }
+
+  /** Mensagem de quem estava rodando quando o SIA parou e não dá para retomar. */
+  static final String INTERROMPIDA =
+      "o SIA foi encerrado durante a execução; a agenda roda de novo no próximo horário";
+
   /**
-   * Como terminou o último disparo de uma agenda (só em memória: some ao reiniciar o SIA).
+   * Como terminou o último disparo de uma agenda (gravado pelo {@link StateStore}: sobrevive ao
+   * reinício do SIA).
    *
    * @param status {@code RUNNING}, {@code SUCCESS}, {@code FAILURE}, {@code SKIPPED}, {@code PARTIAL}
    * @param parts quantas partes rodaram
@@ -89,6 +125,8 @@ public final class ScheduleConductor {
   private final Consumer<Map<String, Object>> onFailure;
   private final Set<String> busy = ConcurrentHashMap.newKeySet();
   private final Map<String, LastResult> last = new ConcurrentHashMap<>();
+  private final StateStore store;
+  private final Map<String, Stored> pendentesDaSubida = new ConcurrentHashMap<>();
 
   public ScheduleConductor(
       Executor executor,
@@ -101,6 +139,114 @@ public final class ScheduleConductor {
     this.sleeper = sleeper == null ? duration -> Thread.sleep(duration.toMillis()) : sleeper;
     this.clock = clock == null ? Clock.systemUTC() : clock;
     this.onFailure = onFailure == null ? payload -> {} : onFailure;
+    this.store = StateStore.NONE;
+  }
+
+  /** Com estado gravado: recarrega o último resultado de cada agenda (ver {@link #resumeInterrupted}). */
+  public ScheduleConductor(
+      Executor executor,
+      Function<String, Optional<Schedule>> lookup,
+      Sleeper sleeper,
+      Clock clock,
+      Consumer<Map<String, Object>> onFailure,
+      StateStore store) {
+    this.executor = executor;
+    this.lookup = lookup;
+    this.sleeper = sleeper == null ? duration -> Thread.sleep(duration.toMillis()) : sleeper;
+    this.clock = clock == null ? Clock.systemUTC() : clock;
+    this.onFailure = onFailure == null ? payload -> {} : onFailure;
+    this.store = store == null ? StateStore.NONE : store;
+    try {
+      this.store
+          .loadAll()
+          .forEach(
+              (id, stored) -> {
+                last.put(id, stored.result());
+                if (emAndamento(stored.result().status())) {
+                  pendentesDaSubida.put(id, stored);
+                }
+              });
+    } catch (RuntimeException error) {
+      LOG.log(Level.WARNING, "estado das agendas não carregado", error);
+    }
+  }
+
+  private static boolean emAndamento(String status) {
+    return "RUNNING".equals(status) || "WAITING".equals(status) || "RETRYING".equals(status);
+  }
+
+  /**
+   * Na subida do SIA: o que estava rodando quando ele parou. Uma execução em partes (lote) que
+   * ainda tinha partes a fazer continua de onde parou, respeitando a espera que faltava; o resto é
+   * marcado como interrompido e roda no próximo horário.
+   *
+   * @return quantas agendas foram retomadas
+   */
+  public int resumeInterrupted() {
+    int retomadas = 0;
+    for (var entry : Map.copyOf(pendentesDaSubida).entrySet()) {
+      String id = entry.getKey();
+      Stored stored = entry.getValue();
+      pendentesDaSubida.remove(id);
+      Optional<Schedule> agenda = lookup.apply(id).filter(Schedule::enabled);
+      boolean retomar =
+          agenda.isPresent()
+              && !stored.pending().isEmpty()
+              && agenda.get().options().rules().continueParts();
+      if (!retomar) {
+        record(id, new LastResult("INTERRUPTED", INTERROMPIDA, clock.instant(), stored.result().parts(), 0), null);
+        continue;
+      }
+      Schedule schedule = agenda.get();
+      if (!busy.add(id)) {
+        continue;
+      }
+      Duration espera = Duration.ZERO;
+      Instant quando = stored.result().at();
+      if ("WAITING".equals(stored.result().status()) && quando != null && quando.isAfter(clock.instant())) {
+        espera = Duration.between(clock.instant(), quando);
+      }
+      Duration esperaFinal = espera;
+      int parts = Math.max(1, stored.result().parts());
+      LOG.info(() -> "agenda " + id + ": retomando a execução em partes (parte " + (parts + 1) + ")");
+      Thread.ofVirtual()
+          .name("sia-agenda-" + id)
+          .start(() -> conductFrom(schedule, stored.pending(), parts, esperaFinal));
+      retomadas++;
+    }
+    return retomadas;
+  }
+
+  private void conductFrom(
+      Schedule schedule, Map<String, String> continuacao, int parts, Duration espera) {
+    try {
+      if (!espera.isZero()) {
+        record(
+            schedule.id(),
+            new LastResult("WAITING", "retomada depois do reinício do SIA", clock.instant().plus(espera), parts, 0),
+            continuacao);
+        if (!pause(espera) || !stillActive(schedule)) {
+          record(schedule.id(), new LastResult("INTERRUPTED", INTERROMPIDA, clock.instant(), parts, 0), null);
+          return;
+        }
+      }
+      run(schedule, continuacao, parts);
+    } catch (RuntimeException error) {
+      LOG.log(Level.WARNING, "agenda " + schedule.id() + " falhou", error);
+      record(schedule.id(), new LastResult("FAILURE", describe(error), clock.instant(), parts, 0), null);
+    } finally {
+      busy.remove(schedule.id());
+    }
+  }
+
+  /** Atualiza o último resultado em memória e no {@link StateStore}. */
+  private void record(String scheduleId, LastResult result, Map<String, String> pending) {
+    last.put(scheduleId, result);
+    try {
+      store.save(scheduleId, result, pending);
+    } catch (RuntimeException error) {
+      LOG.log(Level.WARNING, "estado da agenda " + scheduleId + " não gravado", error);
+    }
   }
 
   /** Chamado pelo agendador: roda em segundo plano e volta na hora. */
@@ -128,6 +274,12 @@ public final class ScheduleConductor {
 
   public void forget(String scheduleId) {
     last.remove(scheduleId);
+    pendentesDaSubida.remove(scheduleId);
+    try {
+      store.delete(scheduleId);
+    } catch (RuntimeException error) {
+      LOG.log(Level.FINE, "estado da agenda não apagado", error);
+    }
   }
 
   private boolean claim(Schedule schedule) {
@@ -158,19 +310,32 @@ public final class ScheduleConductor {
       run(schedule);
     } catch (RuntimeException error) {
       LOG.log(Level.WARNING, "agenda " + schedule.id() + " falhou", error);
-      last.put(schedule.id(), new LastResult("FAILURE", describe(error), clock.instant(), 0, 0));
+      record(schedule.id(), new LastResult("FAILURE", describe(error), clock.instant(), 0, 0), null);
     } finally {
       busy.remove(schedule.id());
     }
   }
 
   private void run(Schedule schedule) {
+    run(schedule, Map.of(), 0);
+  }
+
+  /**
+   * @param continuacao parâmetros de continuação já pedidos pela rotina (retomada de um lote)
+   * @param partsFeitas partes que já rodaram antes
+   */
+  private void run(Schedule schedule, Map<String, String> continuacao, int partsFeitas) {
     ScheduleOptions.Rules rules = schedule.options().rules();
     Map<String, String> params = new LinkedHashMap<>(schedule.params());
-    int parts = 0;
+    Map<String, String> pendente = new LinkedHashMap<>(continuacao);
+    params.putAll(pendente);
+    int parts = partsFeitas;
     int attempts = 0;
     while (true) {
-      last.put(schedule.id(), new LastResult("RUNNING", null, clock.instant(), parts + 1, attempts));
+      record(
+          schedule.id(),
+          new LastResult("RUNNING", null, clock.instant(), parts + 1, attempts),
+          pendente);
       Result result;
       try {
         result = executor.run(schedule, params);
@@ -183,10 +348,10 @@ public final class ScheduleConductor {
           attempts++;
           int tentativa = attempts;
           LOG.info(() -> "agenda " + schedule.id() + ": falhou, nova tentativa " + tentativa);
-          last.put(
+          record(
               schedule.id(),
-              new LastResult(
-                  "RETRYING", result.message(), clock.instant(), parts + 1, attempts));
+              new LastResult("RETRYING", result.message(), clock.instant(), parts + 1, attempts),
+              pendente);
           if (!pause(Duration.ofMinutes(rules.retryDelayMinutes())) || !stillActive(schedule)) {
             finish(schedule, result, parts + 1, attempts);
             return;
@@ -205,11 +370,13 @@ public final class ScheduleConductor {
           && stillActive(schedule)) {
         parts++;
         params.putAll(next);
+        pendente.putAll(next);
         Duration espera = waitOf(result);
         if (espera.compareTo(PAUSA_ENTRE_PARTES) > 0) {
-          last.put(
+          record(
               schedule.id(),
-              new LastResult("WAITING", result.message(), clock.instant().plus(espera), parts, 0));
+              new LastResult("WAITING", result.message(), clock.instant().plus(espera), parts, 0),
+              pendente);
           if (!pause(espera) || !stillActive(schedule)) {
             finish(schedule, result, parts, attempts);
             return;
@@ -226,9 +393,10 @@ public final class ScheduleConductor {
   }
 
   private void finish(Schedule schedule, Result result, int parts, int attempts) {
-    last.put(
+    record(
         schedule.id(),
-        new LastResult(result.status(), result.message(), clock.instant(), parts, attempts));
+        new LastResult(result.status(), result.message(), clock.instant(), parts, attempts),
+        null);
     if (result.failed()) {
       Map<String, Object> payload = new LinkedHashMap<>();
       payload.put("scheduleId", schedule.id());
