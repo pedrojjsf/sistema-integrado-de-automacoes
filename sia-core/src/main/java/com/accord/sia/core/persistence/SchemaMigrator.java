@@ -24,7 +24,8 @@ public final class SchemaMigrator {
           "/schema/V3__idempotency.sql",
           "/schema/V4__schedule_params.sql",
           "/schema/V5__workflow_definition.sql",
-          "/schema/V6__schedule_options.sql");
+          "/schema/V6__schedule_options.sql",
+          "/schema/V7__schedule_state.sql");
 
   public void migrate(Database database) {
     try (Connection connection = database.connection()) {

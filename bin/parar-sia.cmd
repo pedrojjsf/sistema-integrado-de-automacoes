@@ -5,6 +5,9 @@ set "ROOT=%~dp0..\"
 set "PIDFILE=%ROOT%data\sia.db.lock.pid"
 set "LOCK=%ROOT%data\sia.db.lock"
 
+rem avisa o supervisor (se houver) para nao subir o SIA de novo
+if exist "%ROOT%data\" echo parar> "%ROOT%data\parar.flag"
+
 if not exist "%PIDFILE%" if not exist "%LOCK%" (
   echo SIA nao esta rodando
   goto :fim

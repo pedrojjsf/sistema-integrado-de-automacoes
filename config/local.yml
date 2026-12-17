@@ -18,6 +18,19 @@ scheduler:
 execution:
   timeout-minutes: 15
 
+# Copia diaria do banco (data/backups) e limpeza das execucoes antigas.
+maintenance:
+  backup-keep: 7
+  runs-keep-days: 180
+
+# Aviso por e-mail quando uma agenda falha (opcional). A senha vem de SIA_SMTP_SENHA.
+# notifications:
+#   email:
+#     host: smtp.seudominio.com.br
+#     security: ssl
+#     user: avisos@seudominio.com.br
+#     to: [escritorio@seudominio.com.br]
+
 auth:
   # none: sem login. So e aceito com bind em loopback (127.0.0.1/localhost).
   # A autenticacao de verdade acontece dentro de cada automacao (ex.: certificado digital).

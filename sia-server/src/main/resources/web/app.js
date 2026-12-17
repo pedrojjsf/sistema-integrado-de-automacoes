@@ -1766,7 +1766,7 @@
       const tentativa = r && r.status === "RETRYING" ? ` (tentativa ${r.attempts + 1})` : "";
       return h("span", { class: "agenda-ultima" }, statusPill("RUNNING", "Rodando agora" + parte + tentativa));
     }
-    if (!r) return h("span", { class: "muted small" }, "Ainda não rodou desde que o SIA abriu.");
+    if (!r) return h("span", { class: "muted small" }, "Ainda não rodou.");
     if (schedule.running && r.status === "WAITING") {
       // algumas empresas falharam por instabilidade: a agenda volta nelas no horário (r.at)
       const hora = new Date(r.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });

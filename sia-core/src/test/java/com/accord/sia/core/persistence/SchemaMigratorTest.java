@@ -33,7 +33,7 @@ class SchemaMigratorTest {
     migrator.migrate(database);
     migrator.migrate(database);
 
-    assertThat(migrator.userVersion(database)).isEqualTo(6);
+    assertThat(migrator.userVersion(database)).isEqualTo(7);
     assertThat(tables(database)).contains("kv_store");
   }
 

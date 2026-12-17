@@ -17,7 +17,21 @@ public record SiaConfig(
     Auth auth,
     Scheduler scheduler,
     Execution execution,
-    Map<String, ProcessSpec> processes) {
+    Map<String, ProcessSpec> processes,
+    Maintenance maintenance,
+    Notifications notifications) {
+
+  /** Compatibilidade: sem as secoes {@code maintenance} e {@code notifications}, os padroes. */
+  public SiaConfig(
+      Server server,
+      Database database,
+      Plugins plugins,
+      Auth auth,
+      Scheduler scheduler,
+      Execution execution,
+      Map<String, ProcessSpec> processes) {
+    this(server, database, plugins, auth, scheduler, execution, processes, null, null);
+  }
 
   /** Compatibilidade: sem a secao {@code scheduler}, o fuso padrao e o de Brasilia. */
   public SiaConfig(
@@ -156,6 +170,61 @@ public record SiaConfig(
     scheduler = scheduler == null ? new Scheduler(null) : scheduler;
     execution = execution == null ? new Execution(null) : execution;
     processes = processes == null ? Map.of() : Map.copyOf(processes);
+    maintenance = maintenance == null ? new Maintenance(null, null, null) : maintenance;
+    notifications = notifications == null ? new Notifications(null) : notifications;
+  }
+
+  /**
+   * Manutencao diaria do banco.
+   *
+   * @param backupKeep quantas copias diarias do banco guardar; padrao 7, {@code 0} desliga o backup
+   * @param backupDirectory onde gravar as copias; padrao {@code backups/} ao lado do banco
+   * @param runsKeepDays apaga execucoes terminadas ha mais dias que isto; padrao 180, {@code 0}
+   *     guarda tudo
+   */
+  public record Maintenance(
+      @JsonProperty("backup-keep") Integer backupKeep,
+      @JsonProperty("backup-directory") String backupDirectory,
+      @JsonProperty("runs-keep-days") Integer runsKeepDays) {
+    public Maintenance {
+      backupKeep = backupKeep == null || backupKeep < 0 ? 7 : Math.min(backupKeep, 365);
+      runsKeepDays = runsKeepDays == null || runsKeepDays < 0 ? 180 : runsKeepDays;
+    }
+  }
+
+  /** Avisos do proprio SIA (hoje: agenda que falhou). */
+  public record Notifications(Email email) {
+    public boolean emailEnabled() {
+      return email != null && email.configured();
+    }
+  }
+
+  /**
+   * Servidor de e-mail dos avisos do SIA. A senha nunca vai no YAML: vem da variavel de ambiente
+   * indicada (padrao {@code SIA_SMTP_SENHA}).
+   *
+   * @param security {@code ssl} (porta 465, padrao) ou {@code starttls} (587)
+   * @param to quem recebe os avisos (o escritorio)
+   */
+  public record Email(
+      String host,
+      Integer port,
+      String security,
+      String user,
+      @JsonProperty("password-env") String passwordEnv,
+      String from,
+      List<String> to) {
+    public Email {
+      security = "starttls".equalsIgnoreCase(security) ? "starttls" : "ssl";
+      port = port == null || port <= 0 ? ("ssl".equals(security) ? 465 : 587) : port;
+      passwordEnv = passwordEnv == null || passwordEnv.isBlank() ? "SIA_SMTP_SENHA" : passwordEnv;
+      from = from == null || from.isBlank() ? user : from;
+      to = to == null ? List.of() : to.stream().filter(e -> e != null && !e.isBlank()).toList();
+    }
+
+    public boolean configured() {
+      return host != null && !host.isBlank() && from != null && !from.isBlank() && !to.isEmpty();
+    }
   }
 
   public static SiaConfig defaults() {

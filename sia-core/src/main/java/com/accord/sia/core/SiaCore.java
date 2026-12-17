@@ -34,6 +34,7 @@ import com.accord.sia.core.schedule.Schedule;
 import com.accord.sia.core.schedule.ScheduleConductor;
 import com.accord.sia.core.schedule.ScheduleOptions;
 import com.accord.sia.core.schedule.ScheduleRepository;
+import com.accord.sia.core.schedule.ScheduleStateRepository;
 import com.accord.sia.core.schedule.SchedulerService;
 import com.accord.sia.core.schedule.Trigger;
 import com.accord.sia.core.workflow.StepExecutor;
@@ -131,6 +132,10 @@ public final class SiaCore implements AutoCloseable {
     InProcessEventBus events = new InProcessEventBus();
     RunEventBus runEvents = new RunEventBus();
     RunRepository repository = new RunRepository(database, writer, Clock.systemUTC());
+    int orfas = repository.interruptOrphans();
+    if (orfas > 0) {
+      LOG.log(Level.WARNING, "{0} execucao(oes) ficaram como interrompidas: o SIA foi encerrado com elas rodando", orfas);
+    }
     IdempotencyRepository idempotency =
         new IdempotencyRepository(database, writer, Clock.systemUTC());
     ExecutionEngine engine =
@@ -188,6 +193,7 @@ public final class SiaCore implements AutoCloseable {
             failures);
     core.startWorkflow();
     core.startScheduler();
+    core.startMaintenance();
     return core;
   }
 
@@ -245,13 +251,37 @@ public final class SiaCore implements AutoCloseable {
 
   private void startScheduler() {
     ScheduleRepository schedules = new ScheduleRepository(database, writer, Clock.systemUTC());
+    var estados = new ScheduleStateRepository(database, writer, Clock.systemUTC());
+    if (config.notifications().emailEnabled()) {
+      this.mailer =
+          new com.accord.sia.core.notify.ScheduleFailureMailer(
+              config.notifications().email(), config.scheduler().zoneId());
+    }
+    ScheduleConductor.StateStore semSigilo =
+        new ScheduleConductor.StateStore() {
+          @Override
+          public void save(String id, ScheduleConductor.LastResult result, Map<String, String> pending) {
+            estados.save(id, result, semCamposSigilosos(schedules.find(id).map(Schedule::target).orElse(""), pending));
+          }
+
+          @Override
+          public Map<String, ScheduleConductor.Stored> loadAll() {
+            return estados.loadAll();
+          }
+
+          @Override
+          public void delete(String id) {
+            estados.delete(id);
+          }
+        };
     this.conductor =
         new ScheduleConductor(
             this::executeScheduled,
             schedules::find,
             null,
             Clock.systemUTC(),
-            payload -> events.publish("schedule.failed", payload));
+            this::agendaFalhou,
+            semSigilo);
     this.scheduler =
         new SchedulerService(
             schedules,
@@ -260,9 +290,63 @@ public final class SiaCore implements AutoCloseable {
             Clock.systemUTC(),
             config.scheduler().zoneId());
     scheduler.start();
+    int retomadas = conductor.resumeInterrupted();
+    if (retomadas > 0) {
+      LOG.log(Level.INFO, "{0} agenda(s) em partes retomada(s) de onde pararam", retomadas);
+    }
+  }
+
+  private volatile com.accord.sia.core.notify.ScheduleFailureMailer mailer;
+
+  /** Agenda que falhou de vez: evento interno e, se configurado, e-mail ao escritorio. */
+  private void agendaFalhou(Map<String, Object> payload) {
+    events.publish("schedule.failed", payload);
+    if (!config.notifications().emailEnabled()) {
+      return;
+    }
+    var aviso = mailer;
+    if (aviso == null) {
+      return;
+    }
+    Thread.ofVirtual().name("sia-aviso-email").start(() -> aviso.notify(payload));
+  }
+
+  /** Continuação de um lote fica gravada; campo sigiloso da rotina nunca (regra da casa). */
+  private Map<String, String> semCamposSigilosos(String target, Map<String, String> pending) {
+    if (pending == null || pending.isEmpty()) {
+      return pending;
+    }
+    Map<String, String> limpo = new LinkedHashMap<>(pending);
+    automations().stream()
+        .filter(item -> item.id().equals(target))
+        .findFirst()
+        .ifPresent(
+            descriptor ->
+                descriptor.params().stream()
+                    .filter(spec -> spec.sensitive())
+                    .forEach(spec -> limpo.remove(spec.name())));
+    return limpo;
   }
 
   private ScheduleConductor conductor;
+  private com.accord.sia.core.persistence.DatabaseMaintenance maintenance;
+
+  private void startMaintenance() {
+    this.maintenance =
+        new com.accord.sia.core.persistence.DatabaseMaintenance(
+            database,
+            databasePath,
+            config.maintenance(),
+            repository,
+            Clock.systemUTC(),
+            config.scheduler().zoneId());
+    maintenance.start(Duration.ofMinutes(2));
+  }
+
+  /** Manutencao diaria do banco (copia e limpeza). */
+  public com.accord.sia.core.persistence.DatabaseMaintenance maintenance() {
+    return maintenance;
+  }
 
   /** Uma execucao do alvo da agenda (rotina ou fluxo), sincrona: o condutor decide o resto. */
   private ScheduleConductor.Result executeScheduled(Schedule schedule, Map<String, String> params) {
@@ -687,6 +771,9 @@ public final class SiaCore implements AutoCloseable {
 
   @Override
   public void close() {
+    if (maintenance != null) {
+      maintenance.close();
+    }
     if (workflowEngine != null) {
       workflowEngine.close();
     }
