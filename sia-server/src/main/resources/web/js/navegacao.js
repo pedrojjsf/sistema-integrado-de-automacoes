@@ -103,7 +103,11 @@ function aplicarHash() {
   const params = Object.fromEntries(new URLSearchParams(query || ""));
   if (view.startsWith("plugin/")) {
     const id = decodeURIComponent(view.slice("plugin/".length));
-    if (id) return abrirPlugin(id, params.tab || "visao", params.automation);
+    if (id) {
+      // entrando direto num link do plugin (ou recarregando): o rodape tambem precisa saber do SIA
+      loadConnection();
+      return abrirPlugin(id, params.tab || "visao", params.automation);
+    }
   }
   if (view === "historico" && Object.keys(params).length) {
     state.historicoFiltro = {
