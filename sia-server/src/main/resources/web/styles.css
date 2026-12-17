@@ -391,6 +391,12 @@ svg { flex: 0 0 auto; }
   padding: 22px 24px;
   margin-bottom: 18px;
 }
+
+/* soltar o .jar no cartao de instalacao de plugin */
+.card.arrastando {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
 .card-head {
   display: flex; justify-content: space-between; align-items: flex-start;
   gap: 16px; margin-bottom: 16px;

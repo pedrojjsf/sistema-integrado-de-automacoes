@@ -414,6 +414,112 @@ public final class SiaCore implements AutoCloseable {
   }
 
   /** Descarrega, apaga o pacote do disco e remove o estado persistido. */
+  /**
+   * Instala o pacote ou, se o plugin ja existe, troca pela versao nova sem reiniciar o SIA.
+   *
+   * <p>A versao atual fica guardada ate a nova carregar; se a nova falhar (manifesto, classe,
+   * inicializacao), a anterior volta a funcionar e o erro sobe para quem pediu. Configuracoes e
+   * segredos do plugin sao mantidos (ficam por id, fora da pasta do plugin).
+   *
+   * @return o plugin carregado e a versao que estava instalada antes ({@code null} se era novo)
+   */
+  public synchronized PluginUpdate installOrUpdatePlugin(Path jar)
+      throws IOException, InvalidPluginException, PluginLoadException {
+    PluginManifest manifest = PluginPackage.readManifest(jar);
+    LoadedPlugin current = plugin(manifest.id()).orElse(null);
+    if (current == null) {
+      return new PluginUpdate(installPlugin(jar), null);
+    }
+    if (engine.runningCountFor(current.id()) > 0) {
+      throw new IllegalStateException(
+          "o plugin "
+              + current.id()
+              + " tem execucao em andamento: espere terminar (ou cancele) para atualizar");
+    }
+    Path directory =
+        (current.directory() == null ? pluginsDirectory.resolve(manifest.id()) : current.directory())
+            .normalize();
+    if (!directory.startsWith(pluginsDirectory.normalize())) {
+      throw new IllegalStateException("pasta do plugin fora da pasta de plugins: " + directory);
+    }
+    String anterior = current.manifest().version();
+    Path guarda = directory.resolve(".anterior");
+    current.unload();
+    registry.remove(current.id());
+    moveConteudo(directory, guarda);
+    Path target = directory.resolve("plugin.jar");
+    try {
+      Files.copy(jar, target, StandardCopyOption.REPLACE_EXISTING);
+      Files.writeString(
+          directory.resolve("plugin.yml"),
+          PluginPackage.readEntry(jar, "plugin.yml"),
+          StandardCharsets.UTF_8);
+      LoadedPlugin novo = carregar(directory);
+      pluginStates.save(novo.id(), novo.manifest().version(), "ENABLED", null);
+      apagar(guarda);
+      return new PluginUpdate(novo, anterior);
+    } catch (IOException | InvalidPluginException | PluginLoadException | RuntimeException error) {
+      // volta a versao que funcionava
+      Files.deleteIfExists(target);
+      Files.deleteIfExists(directory.resolve("plugin.yml"));
+      moveConteudo(guarda, directory);
+      apagar(guarda);
+      try {
+        carregar(directory);
+      } catch (IOException | InvalidPluginException | PluginLoadException | RuntimeException again) {
+        error.addSuppressed(again);
+      }
+      throw error;
+    }
+  }
+
+  /** Resultado de {@link #installOrUpdatePlugin}: {@code previousVersion} nulo = instalacao nova. */
+  public record PluginUpdate(LoadedPlugin plugin, String previousVersion) {}
+
+  private LoadedPlugin carregar(Path directory)
+      throws IOException, InvalidPluginException, PluginLoadException {
+    PluginCandidate candidate =
+        new PluginDiscovery()
+            .discover(pluginsDirectory).stream()
+                .filter(entry -> entry.directory().normalize().equals(directory.normalize()))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("plugin sumiu de " + directory));
+    LoadedPlugin loaded = new PluginLoader().load(candidate);
+    try {
+      loaded.initialize(contexts.forPlugin(loaded.manifest(), Map.of()));
+      loaded.enable();
+    } catch (RuntimeException error) {
+      loaded.unload();
+      throw error;
+    }
+    registry.register(loaded);
+    return loaded;
+  }
+
+  /** Move os arquivos (nao as subpastas) de uma pasta para outra. */
+  private static void moveConteudo(Path de, Path para) throws IOException {
+    if (!Files.isDirectory(de)) {
+      return;
+    }
+    Files.createDirectories(para);
+    try (var files = Files.list(de)) {
+      for (Path file : files.filter(Files::isRegularFile).toList()) {
+        Files.move(file, para.resolve(file.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+      }
+    }
+  }
+
+  private static void apagar(Path pasta) throws IOException {
+    if (!Files.isDirectory(pasta)) {
+      return;
+    }
+    try (var paths = Files.walk(pasta)) {
+      for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+        Files.deleteIfExists(path);
+      }
+    }
+  }
+
   public synchronized void uninstallPlugin(String pluginId) throws IOException {
     LoadedPlugin plugin = plugin(pluginId).orElseThrow(() -> unknown(pluginId));
     plugin.unload();

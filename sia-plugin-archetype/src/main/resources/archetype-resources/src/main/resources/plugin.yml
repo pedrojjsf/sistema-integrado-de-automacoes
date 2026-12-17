@@ -2,6 +2,7 @@ id: ${pluginId}
 name: ${pluginId}
 version: 1.0.0
 api-version: "1.0"
+# requires-sia: 1.1.0   # opcional: versao minima do SIA que este plugin precisa
 author: ${groupId}
 description: Descreva aqui o que o plugin faz
 kind: java

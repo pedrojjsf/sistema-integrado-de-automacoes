@@ -245,6 +245,7 @@ public final class SiaServer implements AutoCloseable {
     app.post("/api/runs/{id}/cancel", execucao::cancel);
     app.post("/api/plugins/validate", plugins::validatePlugin);
     app.post("/api/plugins/install", plugins::installPlugin);
+    app.post("/api/plugins/upload", plugins::uploadPlugin);
     app.post("/api/plugins/{id}/enable", ctx -> plugins.changeState(ctx, true));
     app.post("/api/plugins/{id}/disable", ctx -> plugins.changeState(ctx, false));
     app.post("/api/plugins/{id}/reload", plugins::reloadPlugin);
@@ -288,6 +289,22 @@ public final class SiaServer implements AutoCloseable {
     app.exception(
         IllegalStateException.class,
         (error, ctx) -> ctx.status(409).json(Map.of("error", error.getMessage())));
+    // plugin recusado (manifesto, versao minima do SIA, classe que nao carrega): o motivo vai
+    // para quem instalou, em vez de um "erro interno"
+    app.exception(
+        com.accord.sia.api.InvalidPluginException.class,
+        (error, ctx) -> ctx.status(400).json(Map.of("error", error.getMessage())));
+    app.exception(
+        com.accord.sia.api.PluginLoadException.class,
+        (error, ctx) -> ctx.status(400).json(Map.of("error", error.getMessage())));
+    app.exception(
+        java.util.zip.ZipException.class,
+        (error, ctx) ->
+            ctx.status(400).json(Map.of("error", "o arquivo enviado nao e um .jar valido")));
+    app.exception(
+        java.nio.file.NoSuchFileException.class,
+        (error, ctx) ->
+            ctx.status(400).json(Map.of("error", "arquivo nao encontrado: " + error.getFile())));
     app.exception(
         IllegalArgumentException.class,
         (error, ctx) -> ctx.status(400).json(Map.of("error", error.getMessage())));
@@ -421,20 +438,15 @@ public final class SiaServer implements AutoCloseable {
   }
 
   private void health(Context ctx) {
-    ctx.json(
-        Map.of(
-            "status",
-            "ok",
-            "version",
-            "1.0.0",
-            "auth",
-            authMode,
-            "plugins",
-            core.plugins().size(),
-            "running",
-            core.runningCount(),
-            "failures",
-            core.loadFailures()));
+    Map<String, Object> view = new java.util.LinkedHashMap<>();
+    view.put("status", "ok");
+    view.put("version", com.accord.sia.core.SiaVersion.atual());
+    view.put("builtAt", com.accord.sia.core.SiaVersion.compiladoEm());
+    view.put("auth", authMode);
+    view.put("plugins", core.plugins().size());
+    view.put("running", core.runningCount());
+    view.put("failures", core.loadFailures());
+    ctx.json(view);
   }
 
   private static boolean rotaDaPonte(Context ctx) {

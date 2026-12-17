@@ -11,7 +11,12 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$Jar = Join-Path $Root "sia-server\target\sia-server-1.0.0-SNAPSHOT-all.jar"
+# jar: lib\ no pacote; sia-server\target no codigo-fonte (qualquer versao)
+$Jar = Join-Path $Root "lib\sia-server.jar"
+if (-not (Test-Path $Jar)) {
+  $achado = Get-ChildItem (Join-Path $Root "sia-server\target") -Filter "sia-server-*-all.jar" -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
+  if ($achado) { $Jar = $achado.FullName }
+}
 $Data = Join-Path $Root "data"
 $Logs = Join-Path $Root "logs"
 $Flag = Join-Path $Data "parar.flag"
@@ -35,9 +40,12 @@ $Java = "java"
 if ($env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME "bin\java.exe"))) {
   $Java = Join-Path $env:JAVA_HOME "bin\java.exe"
 }
+# o Java embutido do pacote (runtime\) vale mais que o instalado na maquina
+$Embutido = Join-Path $Root "runtime\bin\java.exe"
+if (Test-Path $Embutido) { $Java = $Embutido }
 
 if (-not (Test-Path $Jar)) {
-  Write-Registro "jar do daemon nao encontrado ($Jar). Rode: mvnw.cmd -DskipTests package"
+  Write-Registro "jar do daemon nao encontrado ($Jar). No codigo-fonte, rode: mvnw.cmd -DskipTests package"
   exit 1
 }
 

@@ -20,7 +20,12 @@ if /I "%~1"=="status" (
   exit /b 0
 )
 
+rem Java: o embutido do pacote (runtime\), senao o JAVA_HOME, senao o do PATH
 set "JAVA_EXE=java"
 if defined JAVA_HOME if exist "%JAVA_HOME%\bin\java.exe" set "JAVA_EXE=%JAVA_HOME%\bin\java.exe"
-"%JAVA_EXE%" -jar "%ROOT%sia-cli\target\sia-cli-1.0.0-SNAPSHOT-all.jar" %*
+if exist "%ROOT%runtime\bin\java.exe" set "JAVA_EXE=%ROOT%runtime\bin\java.exe"
+rem jar: lib\ no pacote; sia-cli\target no codigo-fonte (qualquer versao)
+set "CLI=%ROOT%lib\sia-cli.jar"
+if not exist "%CLI%" for %%J in ("%ROOT%sia-cli\target\sia-cli-*-all.jar") do set "CLI=%%~fJ"
+"%JAVA_EXE%" -jar "%CLI%" %*
 endlocal

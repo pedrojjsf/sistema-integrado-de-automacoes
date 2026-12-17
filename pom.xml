@@ -6,7 +6,7 @@
 
   <groupId>com.accord</groupId>
   <artifactId>sia-parent</artifactId>
-  <version>1.0.0-SNAPSHOT</version>
+  <version>1.1.0-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>SIA - Sistema Integrado de Automacoes</name>
   <description>Plataforma de automacao extensivel baseada em plugins (Core + Plugin Runtime)</description>
@@ -27,6 +27,9 @@
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <maven.compiler.release>23</maven.compiler.release>
     <skipTests>false</skipTests>
+    <!-- gravados no build (sia-versao.properties): o que o SIA mostra como versao -->
+    <maven.build.timestamp.format>yyyy-MM-dd'T'HH:mm:ss'Z'</maven.build.timestamp.format>
+    <sia.compilado-em>${maven.build.timestamp}</sia.compilado-em>
 
     <slf4j.version>2.0.16</slf4j.version>
     <logback.version>1.5.12</logback.version>

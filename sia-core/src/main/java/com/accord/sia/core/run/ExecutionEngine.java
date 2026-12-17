@@ -110,6 +110,15 @@ public final class ExecutionEngine implements AutoCloseable {
     return running.size();
   }
 
+  /** Execucoes em andamento de um plugin (ex.: para nao trocar o plugin no meio delas). */
+  public long runningCountFor(String pluginId) {
+    return running.keySet().stream()
+        .map(id -> repository.find(RunId.of(id)))
+        .flatMap(Optional::stream)
+        .filter(record -> pluginId.equals(record.pluginId()))
+        .count();
+  }
+
   public Optional<RunOutcome> outcomeOf(RunId runId) {
     return repository
         .find(runId)

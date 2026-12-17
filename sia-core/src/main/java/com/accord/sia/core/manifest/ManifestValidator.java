@@ -22,17 +22,58 @@ public final class ManifestValidator {
       Pattern.compile("^[a-z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$");
   private static final Set<String> KNOWN_OS = Set.of("windows", "linux", "macos");
 
+  private final String versaoDoSia;
+
+  /** Confere contra a versao deste SIA. */
+  public ManifestValidator() {
+    this(com.accord.sia.core.SiaVersion.atual());
+  }
+
+  /** Confere contra outra versao (testes). */
+  public ManifestValidator(String versaoDoSia) {
+    this.versaoDoSia = versaoDoSia;
+  }
+
   public void validate(PluginManifest manifest) throws InvalidPluginException {
     if (manifest == null) {
       throw new InvalidPluginException("plugin.yml", "manifesto vazio");
     }
     validateIdentity(manifest);
+    validateRequiresSia(manifest);
     validateKind(manifest);
     validatePermissions(manifest);
     validateDependencies(manifest);
     validateOs(manifest);
     validateUi(manifest);
     validateSettings(manifest);
+  }
+
+  /**
+   * {@code requires-sia}: versao minima do SIA. Plugin novo num SIA velho e recusado aqui, com a
+   * mensagem dizendo o que atualizar, em vez de falhar depois, no meio de uma execucao.
+   */
+  private void validateRequiresSia(PluginManifest manifest) throws InvalidPluginException {
+    String minimo = manifest.requiresSia();
+    if (minimo == null || minimo.isBlank()) {
+      return;
+    }
+    if (!com.accord.sia.core.SiaVersion.valido(minimo)) {
+      throw new InvalidPluginException("requires-sia", "'" + minimo + "' nao e uma versao (use x.y.z)");
+    }
+    if (com.accord.sia.core.SiaVersion.DESCONHECIDA.equals(versaoDoSia)) {
+      return;
+    }
+    if (!com.accord.sia.core.SiaVersion.atende(minimo, versaoDoSia)) {
+      throw new InvalidPluginException(
+          "requires-sia",
+          "o plugin "
+              + manifest.id()
+              + " precisa do SIA "
+              + minimo
+              + " ou mais novo; este SIA e o "
+              + versaoDoSia
+              + ". Atualize o SIA antes de instalar o plugin");
+    }
   }
 
   private static final Pattern SETTING_KEY = Pattern.compile("^[a-z][a-z0-9._-]{0,63}$");

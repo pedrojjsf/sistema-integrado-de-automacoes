@@ -15,7 +15,7 @@ import picocli.CommandLine.ParentCommand;
 @Command(
     name = "sia-cli",
     mixinStandardHelpOptions = true,
-    version = "1.0.0",
+    versionProvider = SiaCli.Versao.class,
     description = "Cliente do Sistema Integrado de Automacoes",
     subcommands = {
       SiaCli.Doctor.class,
@@ -38,6 +38,21 @@ public final class SiaCli implements Runnable {
   public static void main(String[] args) {
     int exit = new CommandLine(new SiaCli()).execute(args);
     System.exit(exit);
+  }
+
+  /** Versao gravada pelo build (a mesma do SIA). */
+  static final class Versao implements CommandLine.IVersionProvider {
+    @Override
+    public String[] getVersion() throws java.io.IOException {
+      java.util.Properties props = new java.util.Properties();
+      try (java.io.InputStream in = SiaCli.class.getResourceAsStream("/sia-versao.properties")) {
+        if (in != null) {
+          props.load(in);
+        }
+      }
+      String versao = props.getProperty("versao", "desconhecida");
+      return new String[] {"sia-cli " + (versao.startsWith("${") ? "desconhecida" : versao)};
+    }
   }
 
   /** Opcoes comuns a todos os comandos. */
