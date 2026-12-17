@@ -33,10 +33,10 @@ jobs:
           java-version: '23'
           cache: maven
 
-      - name: Node 20 (só para a checagem de tipos do frontend)
+      - name: Node 22 (checagem de tipos e e2e do console; o e2e usa o WebSocket nativo)
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Dependências do frontend
         run: npm install --no-audit --no-fund
@@ -58,3 +58,33 @@ jobs:
 
       - name: Checagem de tipos do frontend
         run: npm run check
+
+      # E2E do console: SIA de verdade (banco novo, plugin de exemplo instalado pela API) e um
+      # Chrome headless dirigido por CDP. So no Linux: a imagem ja traz o google-chrome.
+      - name: E2E do console (Chrome headless)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          E2E="$RUNNER_TEMP/sia-e2e"
+          mkdir -p "$E2E/plugins"
+          {
+            echo "server: {host: 127.0.0.1, port: 18080}"
+            echo "database: {path: '$E2E/sia.db'}"
+            echo "plugins: {directory: '$E2E/plugins'}"
+            echo "auth:"
+            echo "  mode: dev"
+            echo "  tokens:"
+            echo "    e2e-admin: {subject: e2e, name: E2E, roles: [ADMIN]}"
+          } > "$E2E/config.yml"
+          JAR=$(ls sia-server/target/sia-server-*-all.jar)
+          java -jar "$JAR" "$E2E/config.yml" > "$E2E/sia.log" 2>&1 &
+          google-chrome --headless=new --no-sandbox --disable-gpu --no-first-run \
+            --remote-debugging-port=9333 --user-data-dir="$E2E/chrome" about:blank \
+            > "$E2E/chrome.log" 2>&1 &
+          SIA_URL=http://127.0.0.1:18080 SIA_TOKEN=e2e-admin \
+            HELLO_JAR="$(ls "$PWD"/examples/hello-plugin/target/hello-plugin-*.jar | grep -v -e sources -e original | head -n 1)" \
+            node tools/e2e-console.mjs
+
+      - name: Log do SIA do e2e (se falhou)
+        if: failure() && runner.os == 'Linux'
+        run: cat "$RUNNER_TEMP/sia-e2e/sia.log" || true

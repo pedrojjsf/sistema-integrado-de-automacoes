@@ -17,5 +17,5 @@
       "@tipos/*": ["types/*"]
     }
   },
-  "include": ["sia-server/src/main/resources/web/app.js", "types/api.d.ts"]
+  "include": ["sia-server/src/main/resources/web/js/*.js", "types/api.d.ts"]
 }

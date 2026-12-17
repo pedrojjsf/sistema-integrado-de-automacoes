@@ -217,7 +217,8 @@ obrigatória) sem edição.
 
 ## Verificação de tipos do frontend (opcional)
 
-O console não tem build: `app.js` é servido como está. Para pegar erro de nome de campo, uso
+O console não tem build: os scripts de `sia-server/src/main/resources/web/js/` (um por tela,
+carregados em ordem pelo `index.html`) são servidos como estão. Para pegar erro de nome de campo, uso
 indevido de `null` e divergência com a API antes de abrir o navegador, há checagem de tipos com
 JSDoc + TypeScript.
 
@@ -279,11 +280,24 @@ npm run types
 ## Verificar
 
 ```bash
-./mvnw clean verify     # 220+ testes + gate de cobertura (core ≥ 80%)
+./mvnw clean verify     # 300+ testes + gate de cobertura de linhas ≥ 80% (core, servidor e CLI)
 ```
 
 Há CI em [.github/workflows/ci.yml](.github/workflows/ci.yml) (matriz Windows + Linux) que roda
-`./mvnw clean verify` e `npm run check` a cada push e pull request.
+`./mvnw clean verify` e `npm run check` a cada push e pull request. No Linux, roda também o
+**e2e do console** ([tools/e2e-console.mjs](tools/e2e-console.mjs)): sobe um SIA com banco novo,
+instala o `examples/hello-plugin` pela API, executa uma rotina e dirige um Chrome headless por
+CDP — entra com a chave, abre todas as telas, o formulário de agenda e sai. Falha se alguma tela
+não abrir ou se o navegador registrar erro de script.
+
+Para rodar o e2e na sua máquina (Node 22+, sem dependências), com o SIA e um Chrome/Edge no ar:
+
+```bat
+msedge --headless=new --remote-debugging-port=9333 --user-data-dir=%TEMP%\sia-e2e about:blank
+set SIA_URL=http://127.0.0.1:8080
+set SIA_TOKEN=<chave de administrador>
+node tools\e2e-console.mjs
+```
 
 Decisões registradas em [docs/adr/](docs/adr/README.md); plano de execução em
 [docs/sia-core-plan.md](docs/sia-core-plan.md).

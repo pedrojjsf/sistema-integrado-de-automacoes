@@ -100,18 +100,18 @@ class SiaServerTest {
 
     HttpResponse<String> page = get("/index.html", "admin-token");
     assertThat(page.statusCode()).isEqualTo(200);
-    assertThat(page.body()).contains("Sistema Integrado de Automações").contains("/app.js");
+    assertThat(page.body()).contains("Sistema Integrado de Automações").contains("/js/base.js").contains("/js/inicio.js");
   }
 
   @Test
   void painelDoPluginRodaEmSandboxSemMesmaOrigem() throws Exception {
-    // o iframe agora e criado pela pagina do plugin em app.js (tela cheia, nao pop-up)
-    HttpResponse<String> script = get("/app.js", "admin-token");
+    // o iframe e criado pela pagina do plugin (web/js/tela-do-plugin.js) (tela cheia, nao pop-up)
+    String script = scriptsDoConsole();
     HttpResponse<String> page = get("/index.html", "admin-token");
 
     // allow-scripts + allow-same-origin juntos quebrariam o isolamento do iframe
-    assertThat(script.body()).contains("sandbox: \"allow-scripts allow-forms\"");
-    assertThat(script.body()).doesNotContain("allow-same-origin");
+    assertThat(script).contains("sandbox: \"allow-scripts allow-forms\"");
+    assertThat(script).doesNotContain("allow-same-origin");
     assertThat(page.body()).doesNotContain("allow-same-origin");
   }
 
@@ -119,10 +119,10 @@ class SiaServerTest {
   void painelDoPluginCresceComOConteudoSemCortar() throws Exception {
     // contrato: painel preenche a area (sem cortar) e, quando o plugin informa sia:height,
     // a pagina passa a rolar — nos dois casos uma barra so
-    HttpResponse<String> script = get("/app.js", "admin-token");
+    String script = scriptsDoConsole();
     HttpResponse<String> cliente = get("/panel-client.js", "admin-token");
 
-    assertThat(script.body())
+    assertThat(script)
         .contains("sia:height")
         .contains("usarAlturaDoConteudo")
         .contains("painel-cheio");
@@ -147,17 +147,40 @@ class SiaServerTest {
 
   @Test
   void entregaScriptDaInterfaceIntegro() throws Exception {
-    HttpResponse<String> js = get("/app.js", "admin-token");
+    String todos = scriptsDoConsole();
+    assertThat(todos).contains("function startApp").contains("function showLogin");
+    for (String src : scriptsDoIndex()) {
+      HttpResponse<String> js = get(src, "admin-token");
+      assertThat(js.statusCode()).as(src).isEqualTo(200);
+      // aspas soltas no inicio de linha ja quebraram o script inteiro (tela em branco)
+      assertThat(js.body().lines().noneMatch(line -> line.stripLeading().startsWith("'")))
+          .as(src + ": nenhuma linha pode comecar com apostrofo solto")
+          .isTrue();
+      long open = js.body().chars().filter(c -> c == '{').count();
+      long close = js.body().chars().filter(c -> c == '}').count();
+      assertThat(open).as(src + ": chaves equilibradas").isEqualTo(close);
+    }
+  }
 
-    assertThat(js.statusCode()).isEqualTo(200);
-    assertThat(js.body()).contains("function startApp").contains("function showLogin");
-    // aspas soltas no inicio de linha ja quebraram o script inteiro (tela em branco)
-    assertThat(js.body().lines().noneMatch(line -> line.stripLeading().startsWith("'")))
-        .as("nenhuma linha pode comecar com apostrofo solto")
-        .isTrue();
-    long open = js.body().chars().filter(c -> c == '{').count();
-    long close = js.body().chars().filter(c -> c == '}').count();
-    assertThat(open).isEqualTo(close);
+  /** Scripts do console na ordem em que o index.html os carrega. */
+  private static List<String> scriptsDoIndex() throws Exception {
+    String index = get("/index.html", "admin-token").body();
+    List<String> srcs =
+        java.util.regex.Pattern.compile("<script src=\"(/js/[^\"?]+)")
+            .matcher(index)
+            .results()
+            .map(m -> m.group(1))
+            .toList();
+    assertThat(srcs).isNotEmpty().startsWith("/js/base.js").endsWith("/js/inicio.js");
+    return srcs;
+  }
+
+  private static String scriptsDoConsole() throws Exception {
+    StringBuilder todos = new StringBuilder();
+    for (String src : scriptsDoIndex()) {
+      todos.append(get(src, "admin-token").body()).append('\n');
+    }
+    return todos.toString();
   }
 
   @Test
