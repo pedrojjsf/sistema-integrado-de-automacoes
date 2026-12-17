@@ -59,6 +59,21 @@ jobs:
       - name: Checagem de tipos do frontend
         run: npm run check
 
+      # Pacote com Java embutido (jlink): o mesmo zip que vai para outro computador.
+      - name: Pacote do SIA (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/empacotar.ps1
+
+      - name: Guardar o pacote
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sia-windows-x64
+          path: dist/*.zip
+          retention-days: 14
+          if-no-files-found: error
+
       # E2E do console: SIA de verdade (banco novo, plugin de exemplo instalado pela API) e um
       # Chrome headless dirigido por CDP. So no Linux: a imagem ja traz o google-chrome.
       - name: E2E do console (Chrome headless)

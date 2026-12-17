@@ -29,7 +29,7 @@ automação já existe como executável (ADR-0002).
 mvn archetype:generate -DinteractiveMode=false \
   -DarchetypeGroupId=com.accord \
   -DarchetypeArtifactId=sia-plugin-archetype \
-  -DarchetypeVersion=1.0.0-SNAPSHOT \
+  -DarchetypeVersion=1.1.0-SNAPSHOT \
   -DgroupId=com.accord.plugins \
   -DartifactId=meu-plugin \
   -Dversion=1.0.0 \
@@ -60,6 +60,7 @@ id: meu-plugin                # ^[a-z][a-z0-9-]{2,63}$ — minúsculo, com hífe
 name: Meu Plugin
 version: 1.0.0                # SemVer do plugina
 api-version: "1.0"            # major precisa casar com o Core
+requires-sia: 1.1.0           # opcional: versão mínima do SIA (x.y.z)
 author: Time de Automação
 description: Uma frase sobre o que o plugin faz
 kind: java                    # java | process
@@ -84,7 +85,7 @@ ui:
 ```
 
 O validador recusa: campo desconhecido, id fora do formato, versão fora de SemVer, `api-version`
-incompatível, `kind` ausente, `main` faltando (java) ou `command` faltando (process), caminho
+incompatível, `requires-sia` maior que a versão do SIA (a mensagem diz qual SIA instalar), `kind` ausente, `main` faltando (java) ou `command` faltando (process), caminho
 absoluto, `..`, protocolo diferente de `stdio-jsonl-v1`, permissão desconhecida, dependência
 inexistente, `requires-os` inválido, **`ui` ausente** e `settings` inválido (chave, tipo, `select` sem
 opções, `password` com `default`).
@@ -211,7 +212,7 @@ curl -s -X POST localhost:8080/api/plugins/install \
   -d '{"path":"/caminho/meu-plugin-1.0.0.jar"}'
 
 # 3. executa
-java -jar sia-cli/target/sia-cli-1.0.0-SNAPSHOT-all.jar --token $SIA_TOKEN run meu-plugin.enviar -p destino=x
+java -jar sia-cli/target/sia-cli-1.1.0-SNAPSHOT-all.jar --token $SIA_TOKEN run meu-plugin.enviar -p destino=x
 ```
 
 ### Operação do dia a dia

@@ -1,0 +1,49 @@
+name: release
+
+# Publica uma versao: envie uma tag vX.Y.Z (ex.: git tag v1.1.0 && git push origin v1.1.0).
+# O build usa a versao da tag (sem -SNAPSHOT), roda todos os testes, monta o pacote com Java
+# embutido e cria a Release no GitHub com o zip anexado.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  pacote:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK 23 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '23'
+          cache: maven
+
+      - name: Versao da tag
+        shell: pwsh
+        run: |
+          $versao = "${{ github.ref_name }}".TrimStart("v")
+          ./tools/nova-versao.ps1 $versao
+          "VERSAO=$versao" >> $env:GITHUB_ENV
+
+      - name: Build e testes
+        shell: bash
+        run: mvn -B -ntp clean verify
+
+      - name: Pacote com Java embutido
+        shell: pwsh
+        run: ./tools/empacotar.ps1
+
+      - name: Release no GitHub
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" dist/sia-$VERSAO-windows-x64.zip \
+            --title "SIA $VERSAO" \
+            --notes "Pacote para Windows com Java embutido. Descompacte e siga o LEIA-ME.txt."

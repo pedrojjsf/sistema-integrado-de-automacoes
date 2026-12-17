@@ -99,7 +99,13 @@ components:
           example: ok
         version:
           type: string
-          example: 1.0.0
+          description: versão do SIA (do build); plugins comparam com ela em requires-sia
+          example: 1.1.0
+        builtAt:
+          type: string
+          nullable: true
+          description: quando este SIA foi compilado (UTC)
+          example: "2026-12-17T13:00:00Z"
         auth:
           type: string
           enum: [none, dev, chaves]
@@ -664,6 +670,45 @@ paths:
                 $ref: '#/components/schemas/Plugin'
         '400':
           $ref: '#/components/responses/BadRequest'
+  /api/plugins/upload:
+    post:
+      tags: [plugins]
+      summary: Instala ou atualiza um plugin enviando o .jar
+      description: >
+        Corpo cru com o arquivo .jar (até 200 MB). Plugin novo é instalado e ligado. Se o plugin
+        já existe, responde 409 com as duas versões até vir `?atualizar=true`; aí troca sem
+        reiniciar o SIA, mantendo configurações e segredos. Se a versão nova não carregar, a
+        anterior volta a funcionar. Plugin com `requires-sia` maior que este SIA é recusado (400).
+      parameters:
+        - name: atualizar
+          in: query
+          required: false
+          schema:
+            type: boolean
+      requestBody:
+        required: true
+        content:
+          application/java-archive:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: plugin atualizado (previousVersion traz a versão anterior)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plugin'
+        '201':
+          description: plugin novo instalado e ligado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plugin'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: já instalado (confirme com atualizar=true) ou com execução em andamento
   /api/plugins/{id}/enable:
     post:
       tags: [plugins]

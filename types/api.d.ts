@@ -39,6 +39,7 @@ export interface AccessKeyRequest {
 export interface Health {
   status?: string;
   version?: string;
+  builtAt?: string | null;
   auth?: "none" | "dev" | "chaves";
   plugins?: number;
   running?: number;

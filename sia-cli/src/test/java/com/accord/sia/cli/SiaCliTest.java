@@ -253,6 +253,14 @@ class SiaCliTest {
   }
 
   @Test
+  void versaoVemDoBuild() {
+    Saida saida = roda("--version");
+
+    assertThat(saida.codigo()).isZero();
+    assertThat(saida.out().trim()).matches("sia-cli \\d+\\.\\d+\\.\\d+(-.+)?");
+  }
+
+  @Test
   void semSubcomandoMostraAjuda() {
     Saida saida = roda();
 

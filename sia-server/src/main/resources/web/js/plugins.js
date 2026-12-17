@@ -10,7 +10,7 @@ async function renderPlugins() {
     const cartaoDeInstalacao = cartaoInstalarPlugin();
     if (!plugins.length) {
       content.replaceChildren(
-        emptyState("Nenhum plugin instalado ainda", "Os plugins trazem as rotinas. Informe abaixo onde está o arquivo do plugin."),
+        emptyState("Nenhum plugin instalado ainda", "Os plugins trazem as rotinas. Envie abaixo o arquivo .jar do plugin."),
         cartaoDeInstalacao);
       return;
     }
@@ -52,24 +52,106 @@ async function renderPlugins() {
   }
 }
 
-/** Instalação sem curl: valida o caminho e instala, com feedback no lugar. */
-function cartaoInstalarPlugin() {
-  const campo = h("input", {
-    type: "text",
-    id: "install-path",
-    placeholder: "C:\\build\\meu-plugin-1.0.0.jar ou C:\\plugins\\meu-plugin",
-    "aria-label": "Caminho do plugin",
-    autocomplete: "off",
-    spellcheck: "false",
-  });
-  const feedback = h("p", { class: "feedback", "aria-live": "polite" });
-  const validar = h("button", { class: "btn btn-sm", type: "button" }, "Conferir");
-  const instalar = h("button", { class: "btn btn-sm btn-primary", type: "button" }, "Instalar");
+/**
+ * Envia o .jar escolhido no navegador. Se o plugin já existe, o SIA responde 409 com as duas
+ * versões e só troca depois da confirmação (?atualizar=true).
+ * @param {File} arquivo
+ * @param {boolean} atualizar
+ * @returns {Promise<any>}
+ */
+async function enviarPlugin(arquivo, atualizar = false) {
+  /** @type {Record<string, string>} */
+  const headers = { "Content-Type": "application/java-archive" };
+  if (state.token) headers.Authorization = `Bearer ${state.token}`;
+  let response;
+  try {
+    response = await fetch(`/api/plugins/upload${atualizar ? "?atualizar=true" : ""}`, { method: "POST", headers, body: arquivo });
+  } catch {
+    throw new Error("Não consegui falar com o SIA. Confira se ele está aberto e se a rede está funcionando.");
+  }
+  const texto = await response.text();
+  let data = null;
+  try { data = texto ? JSON.parse(texto) : null; } catch { data = null; }
+  if (response.status === 409 && data && data.needsConfirmation && !atualizar) {
+    const ok = await confirmar({
+      titulo: `Atualizar ${data.id}?`,
+      texto: `Está instalada a versão ${data.installedVersion}; o arquivo traz a versão ${data.version}. ` +
+        "As configurações e senhas do plugin continuam. Se a versão nova não abrir, a atual volta a funcionar.",
+      sim: "Atualizar plugin",
+      nao: "Cancelar",
+    });
+    return ok ? enviarPlugin(arquivo, true) : null;
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new Error(response.status === 401
+      ? "Sua sessão terminou. Entre de novo com a chave de acesso."
+      : "Sua chave de acesso não permite instalar plugins. Peça a quem cuida do SIA.");
+  }
+  if (!response.ok) throw new Error(mensagemDoServidor(response.status, data));
+  return data;
+}
 
+/** Instalação pelo console: envia o .jar daqui (ou usa um caminho no computador do SIA). */
+function cartaoInstalarPlugin() {
+  const feedback = h("p", { class: "feedback", "aria-live": "polite" });
   const definirFeedback = (texto, tipo) => {
     feedback.textContent = texto || "";
     feedback.className = "feedback" + (tipo ? " " + tipo : "");
   };
+
+  const arquivo = /** @type {HTMLInputElement} */ (h("input", {
+    type: "file",
+    id: "install-file",
+    accept: ".jar",
+    hidden: true,
+  }));
+  const escolher = h("button", { class: "btn btn-sm btn-primary", type: "button" }, "Escolher arquivo .jar");
+
+  /** @param {File | undefined | null} escolhido */
+  const enviar = async (escolhido) => {
+    if (!escolhido) return;
+    if (!/\.jar$/i.test(escolhido.name)) {
+      definirFeedback("Escolha o arquivo .jar do plugin.", "err");
+      return;
+    }
+    escolher.classList.add("ocupado");
+    escolher.disabled = true;
+    definirFeedback(`Enviando ${escolhido.name}… o SIA confere tudo antes de instalar.`);
+    try {
+      const plugin = await enviarPlugin(escolhido);
+      if (!plugin) {
+        definirFeedback("Atualização cancelada. Nada mudou.");
+        return;
+      }
+      toast(!plugin.previousVersion
+        ? `${plugin.name} instalado e pronto para usar.`
+        : plugin.previousVersion === plugin.version
+          ? `${plugin.name} reinstalado (versão ${plugin.version}).`
+          : `${plugin.name} atualizado da versão ${plugin.previousVersion} para ${plugin.version}.`);
+      renderPlugins();
+      loadConnection();
+    } catch (error) {
+      definirFeedback(error.message, "err");
+    } finally {
+      escolher.classList.remove("ocupado");
+      escolher.disabled = false;
+      arquivo.value = "";
+    }
+  };
+
+  escolher.addEventListener("click", () => arquivo.click());
+  arquivo.addEventListener("change", () => enviar(arquivo.files && arquivo.files[0]));
+
+  const campo = h("input", {
+    type: "text",
+    id: "install-path",
+    placeholder: "C:\\build\\meu-plugin-1.0.0.jar ou C:\\plugins\\meu-plugin",
+    "aria-label": "Caminho do plugin no computador do SIA",
+    autocomplete: "off",
+    spellcheck: "false",
+  });
+  const validar = h("button", { class: "btn btn-sm", type: "button" }, "Conferir");
+  const instalar = h("button", { class: "btn btn-sm", type: "button" }, "Instalar");
 
   /** @param {string} acao */
   const executar = async (acao) => {
@@ -97,8 +179,6 @@ function cartaoInstalarPlugin() {
       const detalhes = [
         resultado.name || resultado.id || null,
         resultado.version ? `versão ${resultado.version}` : null,
-        Array.isArray(resultado.automations)
-          ? `${resultado.automations.length} ${resultado.automations.length === 1 ? "rotina" : "rotinas"}` : null,
       ].filter(Boolean).join(" · ");
       definirFeedback(`Tudo certo com o plugin (${detalhes}). Pode instalar.`, "ok");
     } catch (error) {
@@ -115,17 +195,33 @@ function cartaoInstalarPlugin() {
     if (event.key === "Enter") { event.preventDefault(); executar("install"); }
   });
 
-  return h("section", { class: "card", style: "margin-bottom: 16px" },
+  const cartao = h("section", { class: "card", id: "install-card", style: "margin-bottom: 16px" },
     h("div", { class: "card-head" },
       h("div", {},
-        h("h3", { class: "title" }, "Instalar um plugin"),
-        h("p", { class: "muted small", style: "margin-top: 2px" }, "Cole o caminho do arquivo .jar ou da pasta do plugin. O SIA confere tudo antes de instalar.")),
+        h("h3", { class: "title" }, "Instalar ou atualizar um plugin"),
+        h("p", { class: "muted small", style: "margin-top: 2px" },
+          "Escolha (ou arraste para cá) o arquivo .jar do plugin. Se ele já estiver instalado, o SIA pergunta antes de trocar pela versão nova.")),
       null),
-    h("div", { class: "field-inline" },
-      h("div", { class: "field" }, h("label", { class: "field-label", for: "install-path" }, "Onde está o plugin"), campo),
-      validar,
-      instalar),
+    h("div", { class: "row", style: "gap: 8px; margin-top: 10px" }, escolher, arquivo),
+    h("details", { style: "margin-top: 12px" },
+      h("summary", { class: "muted small" }, "O arquivo já está no computador do SIA? Informe o caminho"),
+      h("div", { class: "field-inline", style: "margin-top: 8px" },
+        h("div", { class: "field" }, h("label", { class: "field-label", for: "install-path" }, "Onde está o plugin"), campo),
+        validar,
+        instalar)),
     feedback);
+
+  cartao.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    cartao.classList.add("arrastando");
+  });
+  cartao.addEventListener("dragleave", () => cartao.classList.remove("arrastando"));
+  cartao.addEventListener("drop", (event) => {
+    event.preventDefault();
+    cartao.classList.remove("arrastando");
+    enviar(event.dataTransfer && event.dataTransfer.files[0]);
+  });
+  return cartao;
 }
 
 async function pluginAction(plugin, action, desfazendo = false) {

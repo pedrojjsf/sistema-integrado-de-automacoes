@@ -3,10 +3,13 @@
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-CLI="$ROOT/sia-cli/target/sia-cli-1.0.0-SNAPSHOT-all.jar"
-SERVER="$ROOT/sia-server/target/sia-server-1.0.0-SNAPSHOT-all.jar"
+CLI="$ROOT/lib/sia-cli.jar"
+[ -f "$CLI" ] || CLI="$(ls "$ROOT"/sia-cli/target/sia-cli-*-all.jar 2>/dev/null | tail -n 1)"
+SERVER="$ROOT/lib/sia-server.jar"
+[ -f "$SERVER" ] || SERVER="$(ls "$ROOT"/sia-server/target/sia-server-*-all.jar 2>/dev/null | tail -n 1)"
 LOCK="$ROOT/data/sia.db.lock"
 JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
+[ -x "$ROOT/runtime/bin/java" ] && JAVA="$ROOT/runtime/bin/java"
 
 case "${1:-}" in
   start)

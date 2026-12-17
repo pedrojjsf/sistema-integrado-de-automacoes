@@ -288,6 +288,63 @@ class SiaServerRotasTest {
   }
 
   @Test
+  void enviaJarPeloConsolePedeConfirmacaoParaAtualizar() throws Exception {
+    Path pacote =
+        PluginFixtures.packagePlugin(temp.resolve("trabalho-envio"), "beta", temp.resolve("envio"))
+            .resolve("plugin.jar");
+    byte[] jar = Files.readAllBytes(pacote);
+
+    HttpResponse<String> novo = upload("/api/plugins/upload", jar);
+    assertThat(novo.statusCode()).as(novo.body()).isEqualTo(201);
+    assertThat(json(novo).path("id").asText()).isEqualTo("beta-plugin");
+    assertThat(json(novo).path("previousVersion").isNull()).isTrue();
+
+    HttpResponse<String> deNovo = upload("/api/plugins/upload", jar);
+    assertThat(deNovo.statusCode()).isEqualTo(409);
+    JsonNode conflito = JSON.readTree(deNovo.body());
+    assertThat(conflito.path("needsConfirmation").asBoolean()).isTrue();
+    assertThat(conflito.path("installedVersion").asText()).isEqualTo("1.0.0");
+    assertThat(conflito.path("error").asText()).contains("confirme");
+
+    HttpResponse<String> confirmado = upload("/api/plugins/upload?atualizar=true", jar);
+    assertThat(confirmado.statusCode()).as(confirmado.body()).isEqualTo(200);
+    assertThat(json(confirmado).path("previousVersion").asText()).isEqualTo("1.0.0");
+
+    HttpResponse<String> lixo = upload("/api/plugins/upload", "nao sou um jar".getBytes(StandardCharsets.UTF_8));
+    assertThat(lixo.statusCode()).isEqualTo(400);
+    assertThat(lixo.body()).contains("nao e um .jar valido");
+    assertThat(upload("/api/plugins/upload", new byte[0]).statusCode()).isEqualTo(400);
+
+    // operador executa rotinas, mas nao instala plugin
+    HttpResponse<String> semPermissao =
+        http.send(
+            request("/api/plugins/upload", "operador-token")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(jar))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(semPermissao.statusCode()).isEqualTo(403);
+
+    assertThat(post("/api/plugins/beta-plugin/uninstall", "{}").statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void pluginInvalidoExplicaOMotivoEmVezDeErroInterno() throws Exception {
+    HttpResponse<String> sumiu =
+        post("/api/plugins/validate", "{\"path\":\"" + temp.resolve("nao-existe.jar").toString().replace('\\', '/') + "\"}");
+    assertThat(sumiu.statusCode()).isEqualTo(400);
+    assertThat(sumiu.body()).contains("nao encontrado");
+  }
+
+  @Test
+  void healthMostraAVersaoDoBuild() throws Exception {
+    JsonNode saude = json(get("/api/health"));
+    assertThat(saude.path("version").asText())
+        .isEqualTo(com.accord.sia.core.SiaVersion.atual())
+        .matches("\\d+\\.\\d+\\.\\d+(-.+)?");
+    assertThat(saude.has("builtAt")).isTrue();
+  }
+
+  @Test
   void agendaDoComecoAoFim() throws Exception {
     HttpResponse<String> criada =
         post(
@@ -417,6 +474,15 @@ class SiaServerRotasTest {
         request(path, token)
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  private static HttpResponse<String> upload(String path, byte[] corpo) throws Exception {
+    return http.send(
+        request(path, "admin-token")
+            .header("Content-Type", "application/java-archive")
+            .POST(HttpRequest.BodyPublishers.ofByteArray(corpo))
             .build(),
         HttpResponse.BodyHandlers.ofString());
   }

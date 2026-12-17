@@ -4,10 +4,12 @@ rem Duplo clique ou: sia.cmd start
 rem Fechar a janela (ou sia.cmd stop) encerra o SIA.
 setlocal EnableExtensions
 set "ROOT=%~dp0..\"
-set "JAR=%ROOT%sia-server\target\sia-server-1.0.0-SNAPSHOT-all.jar"
+rem jar: lib\ no pacote; sia-server\target no codigo-fonte (qualquer versao)
+set "JAR=%ROOT%lib\sia-server.jar"
+if not exist "%JAR%" for %%J in ("%ROOT%sia-server\target\sia-server-*-all.jar") do set "JAR=%%~fJ"
 
 if not exist "%JAR%" (
-  echo [erro] jar do daemon nao encontrado. Rode: mvnw.cmd -DskipTests package
+  echo [erro] jar do daemon nao encontrado. No codigo-fonte, rode: mvnw.cmd -DskipTests package
   pause
   goto :fim
 )

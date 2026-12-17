@@ -266,6 +266,72 @@ final class RotasDePlugins {
     ctx.status(201).json(pluginView(plugin));
   }
 
+  /** Maior pacote aceito pelo envio do console (o do e-CAC, com dependencias, tem poucos MB). */
+  static final long LIMITE_DO_ENVIO = 200L * 1024 * 1024;
+
+  /**
+   * Instala ou atualiza um plugin com o {@code .jar} enviado pelo console (corpo cru da
+   * requisicao). Plugin ja instalado so e trocado com {@code ?atualizar=true}: sem isso a resposta
+   * e 409 com as duas versoes, para o console pedir confirmacao.
+   */
+  void uploadPlugin(Context ctx) throws java.io.IOException, InvalidPluginException, PluginLoadException {
+    java.nio.file.Path pasta =
+        java.nio.file.Files.createDirectories(
+            core.databasePath().toAbsolutePath().getParent().resolve("envios"));
+    java.nio.file.Path recebido = java.nio.file.Files.createTempFile(pasta, "plugin-", ".jar");
+    try {
+      long tamanho = copiaComLimite(ctx.bodyInputStream(), recebido);
+      if (tamanho == 0) {
+        throw new IllegalArgumentException("envie o arquivo .jar do plugin");
+      }
+      var validacao = core.validatePlugin(recebido);
+      var instalado = core.plugin(validacao.id());
+      boolean atualizar = "true".equalsIgnoreCase(ctx.queryParam("atualizar"));
+      if (instalado.isPresent() && !atualizar) {
+        String atual = instalado.get().manifest().version();
+        Map<String, Object> conflito = new LinkedHashMap<>();
+        conflito.put(
+            "error",
+            "o plugin "
+                + validacao.id()
+                + " ja esta instalado (versao "
+                + atual
+                + "); confirme para trocar pela versao "
+                + validacao.version());
+        conflito.put("id", validacao.id());
+        conflito.put("installedVersion", atual);
+        conflito.put("version", validacao.version());
+        conflito.put("needsConfirmation", true);
+        ctx.status(409).json(conflito);
+        return;
+      }
+      var resultado = core.installOrUpdatePlugin(recebido);
+      Map<String, Object> view = pluginView(resultado.plugin());
+      view.put("previousVersion", resultado.previousVersion());
+      ctx.status(resultado.previousVersion() == null ? 201 : 200).json(view);
+    } finally {
+      java.nio.file.Files.deleteIfExists(recebido);
+    }
+  }
+
+  private static long copiaComLimite(java.io.InputStream in, java.nio.file.Path destino)
+      throws java.io.IOException {
+    long total = 0;
+    byte[] buffer = new byte[64 * 1024];
+    try (java.io.OutputStream out = java.nio.file.Files.newOutputStream(destino)) {
+      int lidos;
+      while ((lidos = in.read(buffer)) > 0) {
+        total += lidos;
+        if (total > LIMITE_DO_ENVIO) {
+          throw new IllegalArgumentException(
+              "arquivo grande demais (limite de " + LIMITE_DO_ENVIO / (1024 * 1024) + " MB)");
+        }
+        out.write(buffer, 0, lidos);
+      }
+    }
+    return total;
+  }
+
   void changeState(Context ctx, boolean enable) {
     String id = ctx.pathParam("id");
     if (enable) {

@@ -36,3 +36,6 @@ node_modules/
 config/lan.yml
 # HTTPS: certificado e chave privada deste PC
 config/tls/
+
+# pacote montado por tools/empacotar.ps1
+dist/

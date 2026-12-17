@@ -3,15 +3,19 @@ rem Sobe o daemon do SIA em primeiro plano. Uso: siad.cmd [config.yml]
 rem Para subir em segundo plano com janela propria: sia.cmd start
 setlocal EnableExtensions
 set "ROOT=%~dp0"
-set "JAR=%ROOT%sia-server\target\sia-server-1.0.0-SNAPSHOT-all.jar"
+rem jar: lib\ no pacote; sia-server\target no codigo-fonte (qualquer versao)
+set "JAR=%ROOT%lib\sia-server.jar"
+if not exist "%JAR%" for %%J in ("%ROOT%sia-server\target\sia-server-*-all.jar") do set "JAR=%%~fJ"
 
+rem Java: o embutido do pacote (runtime\), senao o JAVA_HOME, senao o do PATH
 set "JAVA_EXE=java"
 if defined JAVA_HOME if exist "%JAVA_HOME%\bin\java.exe" set "JAVA_EXE=%JAVA_HOME%\bin\java.exe"
+if exist "%ROOT%runtime\bin\java.exe" set "JAVA_EXE=%ROOT%runtime\bin\java.exe"
 
 if not exist "%JAR%" (
   echo [erro] jar do daemon nao encontrado:
   echo        %JAR%
-  echo        rode: mvnw.cmd -DskipTests package
+  echo        no codigo-fonte, rode: mvnw.cmd -DskipTests package
   goto :erro
 )
 

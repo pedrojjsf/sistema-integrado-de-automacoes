@@ -22,10 +22,15 @@ public final class ManifestLoader {
   private final ManifestValidator validator;
 
   public ManifestLoader() {
+    this(new ManifestValidator());
+  }
+
+  /** Com outro validador (ex.: conferindo contra outra versao do SIA nos testes). */
+  public ManifestLoader(ManifestValidator validator) {
     this.mapper =
         new ObjectMapper(new YAMLFactory())
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, true);
-    this.validator = new ManifestValidator();
+    this.validator = validator;
   }
 
   public PluginManifest read(Path manifestFile) throws IOException, InvalidPluginException {

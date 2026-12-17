@@ -27,6 +27,7 @@ import java.util.Set;
  * @param requiresOs sistemas operacionais aceitos (vazio = qualquer)
  * @param ui interface propria do plugin
  * @param settings campos de configuracao que o console mostra na aba "Configuracoes" do plugin
+ * @param requiresSia versao minima do SIA ({@code x.y.z}); vazio = qualquer uma
  */
 public record PluginManifest(
     String id,
@@ -43,7 +44,8 @@ public record PluginManifest(
     List<String> dependencies,
     @JsonProperty("requires-os") List<String> requiresOs,
     Ui ui,
-    List<Setting> settings) {
+    List<Setting> settings,
+    @JsonProperty("requires-sia") String requiresSia) {
 
   public static final String DEFAULT_PROCESS_PROTOCOL = "stdio-jsonl-v1";
 

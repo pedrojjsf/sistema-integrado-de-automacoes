@@ -7,7 +7,32 @@ agenda execuções e orquestra tudo em **workflows** — sem conhecer a lógica 
 - **Plugins:** em Java (`kind: java`) ou em qualquer linguagem (`kind: process`, JSON Lines).
 - **Regra da casa:** nada sensível em banco ou log — só *quem*, *quando* e *o quê*.
 
-## Rodar
+## Instalar em outro computador (pacote com Java embutido)
+
+Para usar o SIA num PC do escritório não precisa de Java nem do código: baixe o
+`sia-<versão>-windows-x64.zip` (Releases do GitHub, ou o artefato `sia-windows-x64` do CI),
+descompacte numa pasta como `C:\SIA` e siga o `LEIA-ME.txt` de dentro. Em resumo:
+`bin\iniciar-sia.cmd`, abrir `http://127.0.0.1:8080` e instalar os plugins pelo console.
+Os scripts usam o Java do próprio pacote (`runtime\`), feito com `jlink`.
+
+Para montar o pacote a partir do código (precisa de JDK 23+ em `JAVA_HOME`):
+
+```bat
+mvnw.cmd -DskipTests package
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\empacotar.ps1
+:: -> dist\sia-<versão>-windows-x64.zip (~60 MB)
+```
+
+**Versão.** A versão do `pom.xml` raiz é a única fonte: o build grava ela no SIA (`/api/health`,
+rodapé do console, `sia.cmd --version`) e no nome do pacote. Para trocar em todo o projeto:
+`powershell -File tools\nova-versao.ps1 1.2.0`. Para **publicar** uma versão, envie a tag
+(`git tag v1.2.0` + `git push origin v1.2.0`): o workflow `release` roda os testes, monta o
+pacote e cria a Release com o zip.
+
+**Atualizar um SIA instalado:** pare o SIA, descompacte a versão nova em outra pasta e copie para
+ela `data`, `plugins` e `config` (e `workflows`, se tiver fluxos seus).
+
+## Rodar a partir do código
 
 Requer **JDK 23** (o enforcer confere; JDK 25 LTS também passa). Os scripts `sia.cmd`/`siad.cmd`
 usam `%JAVA_HOME%` quando existe, então funcionam mesmo com outro `java` no PATH.
@@ -82,12 +107,17 @@ notifications:
 
 ### Adicionar um plugin
 
-A interface (`http://127.0.0.1:8080`) não instala plugins — a instalação é por API:
+Pelo console: **Plugins → Escolher arquivo .jar** (ou arraste o arquivo para o cartão). Funciona de
+qualquer PC da rede: o arquivo vai do navegador para o SIA. Se o plugin já estiver instalado, o
+console mostra as duas versões e só troca depois da confirmação — **sem reiniciar o SIA**, mantendo
+configurações e senhas do plugin; se a versão nova não carregar, a anterior volta a funcionar.
+Plugin que pede um SIA mais novo (`requires-sia`) é recusado com a versão que falta.
+
+Por API (o mesmo do console, ou com um caminho que já está no computador do SIA):
 
 ```bash
-curl -X POST localhost:8080/api/plugins/validate \
-  -H "Content-Type: application/json" \
-  -d '{"path":"C:/build/meu-plugin-1.0.0.jar"}'
+curl -X POST "localhost:8080/api/plugins/upload?atualizar=true" \
+  -H "Content-Type: application/java-archive" --data-binary @meu-plugin-1.0.0.jar
 
 curl -X POST localhost:8080/api/plugins/install \
   -H "Content-Type: application/json" \
@@ -207,7 +237,7 @@ Guia completo: [docs/PLUGIN_GUIDE.md](docs/PLUGIN_GUIDE.md).
 ```bash
 mvn archetype:generate -DinteractiveMode=false \
   -DarchetypeGroupId=com.accord -DarchetypeArtifactId=sia-plugin-archetype \
-  -DarchetypeVersion=1.0.0-SNAPSHOT \
+  -DarchetypeVersion=1.1.0-SNAPSHOT \
   -DgroupId=com.accord.plugins -DartifactId=meu-plugin -Dversion=1.0.0 \
   -DpluginId=meu-plugin -Dpackage=com.accord.plugins.meu
 ```
