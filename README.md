@@ -237,7 +237,7 @@ Guia completo: [docs/PLUGIN_GUIDE.md](docs/PLUGIN_GUIDE.md).
 ```bash
 mvn archetype:generate -DinteractiveMode=false \
   -DarchetypeGroupId=com.accord -DarchetypeArtifactId=sia-plugin-archetype \
-  -DarchetypeVersion=1.1.0-SNAPSHOT \
+  -DarchetypeVersion=1.1.0 \
   -DgroupId=com.accord.plugins -DartifactId=meu-plugin -Dversion=1.0.0 \
   -DpluginId=meu-plugin -Dpackage=com.accord.plugins.meu
 ```

@@ -29,7 +29,7 @@ automação já existe como executável (ADR-0002).
 mvn archetype:generate -DinteractiveMode=false \
   -DarchetypeGroupId=com.accord \
   -DarchetypeArtifactId=sia-plugin-archetype \
-  -DarchetypeVersion=1.1.0-SNAPSHOT \
+  -DarchetypeVersion=1.1.0 \
   -DgroupId=com.accord.plugins \
   -DartifactId=meu-plugin \
   -Dversion=1.0.0 \
@@ -212,7 +212,7 @@ curl -s -X POST localhost:8080/api/plugins/install \
   -d '{"path":"/caminho/meu-plugin-1.0.0.jar"}'
 
 # 3. executa
-java -jar sia-cli/target/sia-cli-1.1.0-SNAPSHOT-all.jar --token $SIA_TOKEN run meu-plugin.enviar -p destino=x
+java -jar sia-cli/target/sia-cli-1.1.0-all.jar --token $SIA_TOKEN run meu-plugin.enviar -p destino=x
 ```
 
 ### Operação do dia a dia
