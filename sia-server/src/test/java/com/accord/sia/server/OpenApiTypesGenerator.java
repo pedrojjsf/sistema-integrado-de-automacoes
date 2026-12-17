@@ -13,7 +13,7 @@ import java.util.Map;
  * Gera {@code types/api.d.ts} a partir de {@code openapi.yaml}.
  *
  * <p>Assim o frontend e tipado pelo contrato da API: se um campo mudar no OpenAPI, o {@code tsc}
- * reclama no {@code app.js} antes de abrir o navegador. Sem Node no build — o gerador e Java.
+ * reclama nos scripts do console antes de abrir o navegador. Sem Node no build — o gerador e Java.
  */
 public final class OpenApiTypesGenerator {
 

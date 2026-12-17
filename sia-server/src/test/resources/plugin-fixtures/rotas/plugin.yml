@@ -1,0 +1,29 @@
+id: rotas-plugin
+name: Rotas
+version: 2.1.0
+description: Plugin de teste das rotas HTTP do servidor
+api-version: "1.0"
+author: Testes
+kind: java
+main: testplugin.rotas.RotasPlugin
+permissions: []
+ui:
+  entry: ui/panel.html
+  width: 480
+  height: 360
+  # porta fixa da ponte de teste: o SiaServerRotasTest sobe um servidor falso nela
+  bridge: 47613
+settings:
+  - key: pasta.saida
+    label: Pasta de saida
+    type: text
+    group: Arquivos
+  - key: portal.senha
+    label: Senha do portal
+    type: password
+  - key: modo
+    type: select
+    default: rapido
+    options:
+      - {value: rapido, label: Rapido}
+      - {value: completo}

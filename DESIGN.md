@@ -173,7 +173,7 @@ técnico e sem forçar intimidade (nada de emojis ou exclamações para parecer 
 - **Diga o que aconteceu e o que fazer.** Erro bom: "Não consegui falar com o SIA. Confira se ele
   está aberto e se a rede está funcionando." Erro ruim: "falha HTTP 500".
 - **Status em português.** O código continua com `SUCCESS`/`FAILURE`; a tela mostra Concluída,
-  Falhou, Rodando, Na fila, Cancelada, Pulada (mapa `STATUS` em `app.js`).
+  Falhou, Rodando, Na fila, Cancelada, Pulada (mapa `STATUS` em `web/js/base.js`).
 - **Palavras da casa.** "Rotina" para o que o usuário executa, "plugin" para o que se instala,
   "ligar/desligar" em vez de habilitar/desabilitar. Nunca "core", "workspace" ou "operação".
 - **Botões dizem a ação.** "Remover plugin", "Interromper", "Agendar" — não "OK" ou "Confirmar".

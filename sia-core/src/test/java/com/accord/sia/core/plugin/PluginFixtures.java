@@ -31,7 +31,7 @@ public final class PluginFixtures {
   /** Compila a fixture e devolve o diretorio de plugin pronto (plugin.yml + plugin.jar). */
   public static Path packagePlugin(Path workDirectory, String fixture, Path pluginsDirectory)
       throws IOException {
-    Path fixtureRoot = SOURCE_ROOT.resolve(fixture);
+    Path fixtureRoot = fixtureRoot(workDirectory, fixture);
     Path classes = Files.createDirectories(workDirectory.resolve("classes").resolve(fixture));
     Path target = Files.createDirectories(pluginsDirectory.resolve(fixture));
 
@@ -40,6 +40,46 @@ public final class PluginFixtures {
     jar(classes, target.resolve("plugin.jar"), manifest, fixtureRoot);
     Files.copy(manifest, target.resolve("plugin.yml"));
     return target;
+  }
+
+  /**
+   * Fontes da fixture: no sia-core, direto de src/test/resources; em outro modulo (que usa o
+   * test-jar), copiadas do classpath para a pasta de trabalho.
+   */
+  private static Path fixtureRoot(Path workDirectory, String fixture) throws IOException {
+    Path local = SOURCE_ROOT.resolve(fixture);
+    if (Files.isDirectory(local)) {
+      return local;
+    }
+    java.net.URL marker = PluginFixtures.class.getResource("/plugin-fixtures/" + fixture + "/plugin.yml");
+    if (marker == null) {
+      throw new IllegalStateException("fixture nao encontrada: " + fixture);
+    }
+    Path copy = workDirectory.resolve("fixtures-src").resolve(fixture);
+    try {
+      java.net.URI uri = marker.toURI();
+      if ("jar".equals(uri.getScheme())) {
+        try (java.nio.file.FileSystem jar =
+            java.nio.file.FileSystems.newFileSystem(uri, java.util.Map.of())) {
+          copyTree(jar.getPath("/plugin-fixtures", fixture), copy);
+        }
+      } else {
+        copyTree(Path.of(uri).getParent(), copy);
+      }
+    } catch (URISyntaxException error) {
+      throw new IllegalStateException("fixture ilegivel: " + fixture, error);
+    }
+    return copy;
+  }
+
+  private static void copyTree(Path source, Path target) throws IOException {
+    try (Stream<Path> files = Files.walk(source)) {
+      for (Path file : files.filter(Files::isRegularFile).toList()) {
+        Path destination = target.resolve(source.relativize(file).toString());
+        Files.createDirectories(destination.getParent());
+        Files.copy(file, destination, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      }
+    }
   }
 
   private static void compile(Path fixtureRoot, Path classes) throws IOException {

@@ -60,6 +60,19 @@
   <build>
     <plugins>
       <plugin>
+        <!-- publica os utilitarios de teste (PluginFixtures + fixtures) para o sia-server -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>utilitarios-de-teste</id>
+            <goals>
+              <goal>test-jar</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
         <groupId>org.jacoco</groupId>
         <artifactId>jacoco-maven-plugin</artifactId>
         <executions>
