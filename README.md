@@ -224,10 +224,29 @@ serve HTTPS (TLS 1.2/1.3), sem proxy:
 Se o arquivo não existir ou a senha estiver errada/ausente, o SIA não sobe e diz o que falta.
 Para expor fora da rede, continue preferindo um reverse proxy e tokens fortes.
 
+### Telas do console (v1.1.0)
+
+**Painel** — o que o SIA fez e o que pede atenção:
+
 ![Painel](docs/screenshots/painel.png)
+
+**Automações** — as rotinas de cada plugin instalado:
+
 ![Automações](docs/screenshots/automacoes.png)
+
+**Página do plugin** e a **tela do plugin** aberta dentro do console:
+
 ![Página do plugin](docs/screenshots/plugin-page.png)
-![Painel do plugin](docs/screenshots/plugin-panel.png)
+![Tela do plugin](docs/screenshots/plugin-panel.png)
+
+**Histórico**, **Agendas** e **Fluxos**:
+
+![Histórico](docs/screenshots/historico.png)
+![Agendas](docs/screenshots/agendas.png)
+![Fluxos](docs/screenshots/fluxos.png)
+
+**Plugins** — instalar ou atualizar enviando o `.jar`:
+
 ![Plugins](docs/screenshots/plugins.png)
 
 ## Escrever um plugin

@@ -141,18 +141,19 @@ public final class WorkflowRepository {
     try (Connection connection = database.connection();
         PreparedStatement statement = connection.prepareStatement(sql)) {
       statement.setInt(1, Math.max(1, limit));
-      List<WorkflowRun> runs = new ArrayList<>();
+      List<String[]> linhas = new ArrayList<>();
       try (ResultSet result = statement.executeQuery()) {
         while (result.next()) {
-          runs.add(
-              new WorkflowRun(
-                  result.getString("id"),
-                  result.getString("name"),
-                  result.getString("status"),
-                  Map.of(),
-                  null,
-                  Map.of()));
+          linhas.add(
+              new String[] {result.getString("id"), result.getString("name"), result.getString("status")});
         }
+      }
+      // as etapas de cada execucao (o console mostra "etapa: resultado" na lista)
+      List<WorkflowRun> runs = new ArrayList<>();
+      for (String[] linha : linhas) {
+        Map<String, String> statuses = new LinkedHashMap<>();
+        nodes(linha[0]).forEach((nodeId, state) -> statuses.put(nodeId, state.status()));
+        runs.add(new WorkflowRun(linha[0], linha[1], linha[2], Map.copyOf(statuses), null, Map.of()));
       }
       return List.copyOf(runs);
     } catch (SQLException error) {

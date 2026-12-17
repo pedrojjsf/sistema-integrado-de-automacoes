@@ -269,6 +269,8 @@ const duration = (run) => {
 /** [classe, rótulo] por status — a tela fala português, o código continua em inglês. */
 const STATUS = {
   SUCCESS: ["pill-success", "Concluída"],
+  DONE: ["pill-success", "Concluída"], // etapa de fluxo
+  PENDING: ["pill-neutral", "Esperando"], // etapa de fluxo
   RUNNING: ["pill-warning", "Rodando"],
   QUEUED: ["pill-neutral", "Na fila"],
   FAILURE: ["pill-danger", "Falhou"],

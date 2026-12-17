@@ -86,6 +86,10 @@ class WorkflowCrashResumeTest {
       assertThat(executedAfterRestart).containsExactly("p.b");
       assertThat(resumed.status()).isEqualTo("SUCCESS");
       assertThat(resumed.nodeStatuses()).containsEntry("a", "DONE").containsEntry("b", "DONE");
+      // a lista (usada pelo console) tambem traz as etapas, nao so o detalhe
+      assertThat(repository.recent(1).get(0).nodeStatuses())
+          .containsEntry("a", "DONE")
+          .containsEntry("b", "DONE");
       restarted.close();
     }
   }
