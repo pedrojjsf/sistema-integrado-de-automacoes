@@ -6,7 +6,7 @@
 
   <groupId>com.accord</groupId>
   <artifactId>sia-parent</artifactId>
-  <version>1.1.0</version>
+  <version>1.1.1</version>
   <packaging>pom</packaging>
   <name>SIA - Sistema Integrado de Automacoes</name>
   <description>Plataforma de automacao extensivel baseada em plugins (Core + Plugin Runtime)</description>

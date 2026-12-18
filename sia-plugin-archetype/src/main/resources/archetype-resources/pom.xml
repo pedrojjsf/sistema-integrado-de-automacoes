@@ -14,7 +14,7 @@
   <properties>
     <maven.compiler.release>23</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <sia.version>1.1.0</sia.version>
+    <sia.version>1.1.1</sia.version>
     <junit.version>5.11.4</junit.version>
     <assertj.version>3.26.3</assertj.version>
   </properties>

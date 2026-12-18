@@ -224,7 +224,7 @@ serve HTTPS (TLS 1.2/1.3), sem proxy:
 Se o arquivo não existir ou a senha estiver errada/ausente, o SIA não sobe e diz o que falta.
 Para expor fora da rede, continue preferindo um reverse proxy e tokens fortes.
 
-### Telas do console (v1.1.0)
+### Telas do console (v1.1.1)
 
 **Painel** — o que o SIA fez e o que pede atenção:
 
@@ -256,7 +256,7 @@ Guia completo: [docs/PLUGIN_GUIDE.md](docs/PLUGIN_GUIDE.md).
 ```bash
 mvn archetype:generate -DinteractiveMode=false \
   -DarchetypeGroupId=com.accord -DarchetypeArtifactId=sia-plugin-archetype \
-  -DarchetypeVersion=1.1.0 \
+  -DarchetypeVersion=1.1.1 \
   -DgroupId=com.accord.plugins -DartifactId=meu-plugin -Dversion=1.0.0 \
   -DpluginId=meu-plugin -Dpackage=com.accord.plugins.meu
 ```
